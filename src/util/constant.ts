@@ -40,6 +40,10 @@ export const constant = {
     minPort: 1024,
     portDigitsRegex: /^\d+$/,
   },
+  icon: {
+    defaultSizePx: 15,
+    subagentToggleSizePx: 14,
+  },
   notification: {
     androidChannelId: 'usage-pulse-alerts',
     sessionIdentifierPrefix: 'session-',
@@ -72,8 +76,20 @@ export const constant = {
     storageKey: 'usage-pulse-mobile.server-list',
   },
   sessionPulse: {
+    busyDotDurationMs: 1_600,
+    busyDotMinOpacity: 0.35,
     finishedDefaultMs: 30_000,
+    tickIntervalMs: 30_000,
     waveDurationMs: 1_200,
+  },
+  sessionStack: {
+    collapsedLayerOffsetPx: -6,
+    depthOnePaddingPx: 6,
+    depthTwoPaddingPx: 12,
+    layerHeightPx: 24,
+    layerOneInsetPx: 6,
+    layerTwoInsetPx: 12,
+    transitionDurationMs: 150,
   },
   themeConfig: {
     defaultMode: ThemeModeMapper.AUTO,

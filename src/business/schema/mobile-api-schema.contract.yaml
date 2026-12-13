@@ -14,9 +14,10 @@
 # carry a provider (claude-code or opencode, as of the desktop's multi-provider
 # sessions; an older desktop that omits it parses as claude-code, and an
 # unknown provider string degrades to claude-code instead of dropping the
-# message) and an optional pid, absent for opencode sessions. The state
-# response mirrors the state message payload; the health response is the fixed
-# { ok, appVersion } pair.
+# message), an optional pid (absent for opencode sessions), and optional
+# ownStatus and subagents fields when active background subagents are attached.
+# The state response mirrors the state message payload; the health response is
+# the fixed { ok, appVersion } pair.
 subject: mobileApiSchemaContractHarness
 module: ./__tests__/_mobile-api-schema-contract-harness.js
 subjectType: function
@@ -307,6 +308,156 @@ methods:
                 trackerName: Claude
         result:
           success: false
+  parseWsMessageJson:
+    terms:
+      # A stacked OpenCode session survives the state variant with ownStatus
+      # and every subagent field intact (including optional updatedAt).
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000000
+                sessions:
+                  - cwd: /Users/milos/code/usage-pulse
+                    kind: ''
+                    name: Clean TUI clipboard copy plan
+                    ownStatus: idle
+                    provider: opencode
+                    sessionId: ses_parent
+                    startedAt: 1797089000000
+                    status: busy
+                    subagents:
+                      - agent: ts-implementer
+                        model: glm-5.4
+                        name: Implement clean TUI clipboard copy plan
+                        sessionId: ses_child
+                        startedAt: 1797089907126
+                        status: busy
+                        updatedAt: 1797090724807
+                unreachableHosts: []
+              type: state
+              usage:
+                providers: []
+        result:
+          dataJson: '{"sessions":{"fetchedAt":1797090000000,"sessions":[{"cwd":"/Users/milos/code/usage-pulse","kind":"","name":"Clean TUI clipboard copy plan","ownStatus":"idle","provider":"opencode","sessionId":"ses_parent","startedAt":1797089000000,"status":"busy","subagents":[{"agent":"ts-implementer","model":"glm-5.4","name":"Implement clean TUI clipboard copy plan","sessionId":"ses_child","startedAt":1797089907126,"status":"busy","updatedAt":1797090724807}]}],"unreachableHosts":[]},"type":"state","usage":{"providers":[]}}'
+          success: true
+      # A stacked Claude Code session survives sessions-snapshot with ownStatus
+      # and subagents intact (without optional updatedAt).
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000001
+                sessions:
+                  - cwd: /home/user/project
+                    kind: interactive
+                    name: fix-login
+                    ownStatus: busy
+                    pid: 4242
+                    provider: claude-code
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: waiting
+                    subagents:
+                      - agent: ts-tester
+                        model: claude-sonnet-4-20250514
+                        name: Run contract tests
+                        sessionId: agent-1
+                        startedAt: 1699999000001
+                        status: waiting
+                unreachableHosts: []
+              type: sessions-snapshot
+        result:
+          dataJson: '{"sessions":{"fetchedAt":1797090000001,"sessions":[{"cwd":"/home/user/project","kind":"interactive","name":"fix-login","ownStatus":"busy","pid":4242,"provider":"claude-code","sessionId":"session-1","startedAt":1699999000000,"status":"waiting","subagents":[{"agent":"ts-tester","model":"claude-sonnet-4-20250514","name":"Run contract tests","sessionId":"agent-1","startedAt":1699999000001,"status":"waiting"}]}],"unreachableHosts":[]},"type":"sessions-snapshot"}'
+          success: true
+      # A subagent status outside the enum fails.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000002
+                sessions:
+                  - cwd: /home/user/project
+                    kind: ''
+                    name: fix-login
+                    provider: opencode
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                    subagents:
+                      - agent: ts-tester
+                        model: glm-5.4
+                        name: test the parser
+                        sessionId: ses_sub
+                        startedAt: 1699999000001
+                        status: sleeping
+                unreachableHosts: []
+              type: sessions-snapshot
+        result:
+          success: false
+      # An ownStatus outside the enum fails.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000003
+                sessions:
+                  - cwd: /home/user/project
+                    kind: ''
+                    name: fix-login
+                    ownStatus: paused
+                    provider: opencode
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                unreachableHosts: []
+              type: sessions-snapshot
+        result:
+          success: false
+      # A malformed subagent missing required sessionId fails.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000004
+                sessions:
+                  - cwd: /home/user/project
+                    kind: ''
+                    name: fix-login
+                    provider: opencode
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                    subagents:
+                      - agent: ts-tester
+                        model: glm-5.4
+                        name: missing sessionId
+                        startedAt: 1699999000001
+                        status: busy
+                unreachableHosts: []
+              type: sessions-snapshot
+        result:
+          success: false
+      # A subagent with a non-numeric updatedAt fails.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 1797090000005
+                sessions:
+                  - cwd: /home/user/project
+                    kind: ''
+                    name: fix-login
+                    provider: opencode
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                    subagents:
+                      - agent: ts-tester
+                        model: glm-5.4
+                        name: bad updatedAt
+                        sessionId: ses_sub
+                        startedAt: 1699999000001
+                        status: busy
+                        updatedAt: soon
+                unreachableHosts: []
+              type: sessions-snapshot
+        result:
+          success: false
   parseStateResponse:
     terms:
       # Both sections present parses.
@@ -342,6 +493,61 @@ methods:
       # Missing sessions section fails.
       - params:
           - response:
+              usage:
+                providers: []
+        result:
+          success: false
+  parseStateResponseJson:
+    terms:
+      # Stacked sessions survive the HTTP state response with ownStatus and every subagent field intact.
+      - params:
+          - response:
+              sessions:
+                fetchedAt: 1700000000001
+                sessions:
+                  - cwd: /home/user/project
+                    kind: interactive
+                    name: refactor
+                    ownStatus: idle
+                    pid: 512
+                    provider: claude-code
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                    subagents:
+                      - agent: code-explorer
+                        model: claude-sonnet-4
+                        name: Inspect schema files
+                        sessionId: sub-1
+                        startedAt: 1699999500000
+                        status: busy
+                unreachableHosts: []
+              usage:
+                providers: []
+        result:
+          dataJson: '{"sessions":{"fetchedAt":1700000000001,"sessions":[{"cwd":"/home/user/project","kind":"interactive","name":"refactor","ownStatus":"idle","pid":512,"provider":"claude-code","sessionId":"session-1","startedAt":1699999000000,"status":"busy","subagents":[{"agent":"code-explorer","model":"claude-sonnet-4","name":"Inspect schema files","sessionId":"sub-1","startedAt":1699999500000,"status":"busy"}]}],"unreachableHosts":[]},"usage":{"providers":[]}}'
+          success: true
+      # A malformed subagent inside the HTTP state response fails.
+      - params:
+          - response:
+              sessions:
+                fetchedAt: 1700000000002
+                sessions:
+                  - cwd: /home/user/project
+                    kind: interactive
+                    name: refactor
+                    pid: 512
+                    provider: claude-code
+                    sessionId: session-1
+                    startedAt: 1699999000000
+                    status: busy
+                    subagents:
+                      - agent: code-explorer
+                        model: claude-sonnet-4
+                        name: Inspect schema files
+                        sessionId: sub-1
+                        status: busy
+                unreachableHosts: []
               usage:
                 providers: []
         result:

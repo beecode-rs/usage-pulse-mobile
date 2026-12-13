@@ -1,15 +1,16 @@
 # Contract for sessionPresentationUtil.
 # The sessions half of the dashboard derives everything it shows from these
 # pure helpers: summary counts (total plus busy/idle/waiting/unknown status
-# counts and how many sessions are remote), the one-line summary label built
-# from them (mirroring the desktop wording, with unknown and remote parts
-# only when non-zero), the row title (name, else transcript aiTitle, else
-# the cwd basename, else a placeholder), the title parts split for row
-# rendering (name plus suffix around the last hyphen, as the desktop
-# renders it), the flat title label for plain-text surfaces like
-# notifications (the same split collapsed to "name (suffix)"), the
-# elapsed-time activity label built on timeUntilUtil, and the model label
-# with its -YYYYMMDD date suffix stripped.
+# counts, remote count, and total active subagents), the one-line summary
+# label built from them (mirroring the desktop wording, with unknown, remote,
+# and subagents parts only when non-zero), stable session keys across local
+# and remote hosts, expand/prune helpers for subagent disclosure state,
+# subagent labels/status/titles/uptime matching the desktop renderer, the row
+# title (name, else transcript aiTitle, else the cwd basename, else a
+# placeholder), the title parts split for row rendering, the flat title label
+# for plain-text surfaces like notifications, the elapsed-time activity label
+# built on timeUntilUtil, status colors, and the model label with its
+# -YYYYMMDD date suffix stripped.
 subject: sessionPresentationUtil
 module: ./session-presentation-util.js
 subjectType: function
@@ -56,6 +57,116 @@ methods:
       - params:
           - cwd: /home/user/proj-a/
         result: proj-a
+  resolveRetainedSubagentKeys:
+    terms:
+      # Empty inputs produce an empty list.
+      - params:
+          - expandedSubagentSessionKeys: []
+            sessions: []
+        result: []
+      # Keeps keys whose session is still present with active subagents, and
+      # drops keys whose session vanished or lost all subagents.
+      - params:
+          - expandedSubagentSessionKeys:
+              - 'local:opencode:sid-1:x'
+              - 'local:claude-code:sid-2:202'
+              - 'host-1:opencode:sid-3:x'
+              - 'local:opencode:sid-gone:x'
+            sessions:
+              - cwd: /a
+                kind: ''
+                name: opencode-parent
+                provider: opencode
+                sessionId: sid-1
+                startedAt: 1000
+                status: busy
+                subagents:
+                  - agent: code-explorer
+                    model: glm-5.4
+                    name: Inspect files
+                    sessionId: sub-1
+                    startedAt: 1500
+                    status: busy
+              - cwd: /b
+                kind: interactive
+                name: claude-done
+                pid: 202
+                provider: claude-code
+                sessionId: sid-2
+                startedAt: 2000
+                status: idle
+              - cwd: /c
+                hostId: host-1
+                hostLabel: devbox
+                kind: ''
+                name: remote-parent
+                provider: opencode
+                sessionId: sid-3
+                startedAt: 3000
+                status: waiting
+                subagents:
+                  - agent: ts-tester
+                    model: glm-5.4
+                    name: Run tests
+                    sessionId: sub-2
+                    startedAt: 3500
+                    status: waiting
+        result:
+          - 'local:opencode:sid-1:x'
+          - 'host-1:opencode:sid-3:x'
+      # A session with an explicit empty subagents array is pruned.
+      - params:
+          - expandedSubagentSessionKeys:
+              - 'local:opencode:sid-1:x'
+            sessions:
+              - cwd: /a
+                kind: ''
+                name: empty-subagents
+                provider: opencode
+                sessionId: sid-1
+                startedAt: 1000
+                status: idle
+                subagents: []
+        result: []
+  resolveSessionKey:
+    terms:
+      # Local Claude Code session with a pid.
+      - params:
+          - session:
+              cwd: /a
+              kind: interactive
+              name: main
+              pid: 101
+              provider: claude-code
+              sessionId: sid-1
+              startedAt: 1000
+              status: busy
+        result: 'local:claude-code:sid-1:101'
+      # Local OpenCode session without a pid uses x as placeholder.
+      - params:
+          - session:
+              cwd: /a
+              kind: ''
+              name: main
+              provider: opencode
+              sessionId: ses_1
+              startedAt: 1000
+              status: busy
+        result: 'local:opencode:ses_1:x'
+      # Remote session namespaces by hostId.
+      - params:
+          - session:
+              cwd: /a
+              hostId: host-1
+              hostLabel: box
+              kind: interactive
+              name: remote
+              pid: 42
+              provider: claude-code
+              sessionId: sid-1
+              startedAt: 1000
+              status: idle
+        result: 'host-1:claude-code:sid-1:42'
   resolveSessionTitle:
     terms:
       # A non-empty session name wins.
@@ -180,10 +291,196 @@ methods:
       - params:
           - total: 2
         result: sessions
+  resolveStatusColor:
+    terms:
+      # Busy status maps to the good color.
+      - params:
+          - status: busy
+            theme:
+              good: '#0ca30c'
+              muted: '#898781'
+              sessionWaiting: '#a78bfa'
+        result: '#0ca30c'
+      # Waiting status maps to sessionWaiting.
+      - params:
+          - status: waiting
+            theme:
+              good: '#0ca30c'
+              muted: '#898781'
+              sessionWaiting: '#a78bfa'
+        result: '#a78bfa'
+      # Idle status maps to muted.
+      - params:
+          - status: idle
+            theme:
+              good: '#0ca30c'
+              muted: '#898781'
+              sessionWaiting: '#a78bfa'
+        result: '#898781'
+      # Unknown status maps to muted.
+      - params:
+          - status: unknown
+            theme:
+              good: '#0ca30c'
+              muted: '#898781'
+              sessionWaiting: '#a78bfa'
+        result: '#898781'
+  resolveSubagentCountLabel:
+    terms:
+      # No subagents: plural wording with zero.
+      - params:
+          - subagents: []
+        result: 0 active subagents
+      # Single busy subagent uses singular wording.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: busy
+        result: 1 active subagent
+      # Single waiting subagent appends the waiting suffix.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: waiting
+        result: 1 active subagent · 1 waiting
+      # Multiple busy subagents use plural wording.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: busy
+              - agent: reviewer
+                model: claude-sonnet-4
+                name: review
+                sessionId: sub-2
+                startedAt: 0
+                status: busy
+        result: 2 active subagents
+      # Multiple subagents with some waiting append the waiting count.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: waiting
+              - agent: reviewer
+                model: claude-sonnet-4
+                name: review
+                sessionId: sub-2
+                startedAt: 0
+                status: busy
+              - agent: tester
+                model: glm-5.4
+                name: test
+                sessionId: sub-3
+                startedAt: 0
+                status: waiting
+        result: 3 active subagents · 2 waiting
+  resolveSubagentsStatus:
+    terms:
+      # Empty list defaults to busy.
+      - params:
+          - subagents: []
+        result: busy
+      # Only busy subagents stay busy.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: busy
+        result: busy
+      # Any waiting subagent (even non-first) rolls up to waiting.
+      - params:
+          - subagents:
+              - agent: explorer
+                model: glm-5.4
+                name: explore
+                sessionId: sub-1
+                startedAt: 0
+                status: busy
+              - agent: reviewer
+                model: claude-sonnet-4
+                name: review
+                sessionId: sub-2
+                startedAt: 0
+                status: waiting
+        result: waiting
+  resolveSubagentsWord:
+    terms:
+      # Singular.
+      - params:
+          - total: 1
+        result: subagent
+      # Plural.
+      - params:
+          - total: 2
+        result: subagents
+      # Zero uses plural.
+      - params:
+          - total: 0
+        result: subagents
+  resolveSubagentTitle:
+    terms:
+      # A padded name wins and comes back trimmed.
+      - params:
+          - subagent:
+              agent: code-explorer
+              model: glm-5.4
+              name: '  explore auth flows  '
+              sessionId: sub-1
+              startedAt: 0
+              status: busy
+        result: explore auth flows
+      # A blank name falls back to the trimmed agent.
+      - params:
+          - subagent:
+              agent: '  code-explorer  '
+              model: glm-5.4
+              name: '   '
+              sessionId: sub-1
+              startedAt: 0
+              status: waiting
+        result: code-explorer
+      # Both empty fall back to Background subagent.
+      - params:
+          - subagent:
+              agent: ''
+              model: glm-5.4
+              name: ''
+              sessionId: sub-1
+              startedAt: 0
+              status: busy
+        result: Background subagent
+      # Both whitespace fall back to Background subagent.
+      - params:
+          - subagent:
+              agent: '   '
+              model: glm-5.4
+              name: '   '
+              sessionId: sub-1
+              startedAt: 0
+              status: busy
+        result: Background subagent
   resolveSummaryCounts:
     terms:
       # Counts match a snapshot fixture mixing local and remote sessions
-      # across all four statuses.
+      # across all four statuses, including active subagents.
       - params:
           - sessions:
               - cwd: /home/user/proj-a
@@ -193,6 +490,19 @@ methods:
                 sessionId: s1
                 startedAt: 1000
                 status: busy
+                subagents:
+                  - agent: code-explorer
+                    model: claude-sonnet-4
+                    name: explore
+                    sessionId: sub-1
+                    startedAt: 1500
+                    status: busy
+                  - agent: ts-tester
+                    model: claude-sonnet-4
+                    name: test
+                    sessionId: sub-2
+                    startedAt: 1600
+                    status: busy
               - cwd: /home/user/proj-b
                 hostId: host-1
                 hostLabel: laptop
@@ -211,6 +521,13 @@ methods:
                 sessionId: s3
                 startedAt: 3000
                 status: waiting
+                subagents:
+                  - agent: ts-reviewer
+                    model: glm-5.4
+                    name: review
+                    sessionId: sub-3
+                    startedAt: 3100
+                    status: waiting
               - cwd: /home/user/proj-d
                 kind: claude
                 name: ''
@@ -222,6 +539,7 @@ methods:
           busy: 1
           idle: 1
           remote: 2
+          subagents: 3
           total: 4
           unknown: 1
           waiting: 1
@@ -232,27 +550,30 @@ methods:
           busy: 0
           idle: 0
           remote: 0
+          subagents: 0
           total: 0
           unknown: 0
           waiting: 0
   resolveSummaryLine:
     terms:
-      # Remote sessions append a remote part.
+      # Remote sessions append a remote part and omit zero subagents.
       - params:
           - counts:
               busy: 1
               idle: 0
               remote: 2
+              subagents: 0
               total: 3
               unknown: 0
               waiting: 0
         result: 3 sessions · 1 working · 0 waiting · 0 idle · 2 remote
-      # A single session reads singular and omits zero unknown/remote parts.
+      # A single session reads singular and omits zero unknown/remote/subagents parts.
       - params:
           - counts:
               busy: 1
               idle: 0
               remote: 0
+              subagents: 0
               total: 1
               unknown: 0
               waiting: 0
@@ -263,7 +584,161 @@ methods:
               busy: 0
               idle: 1
               remote: 0
+              subagents: 0
               total: 2
               unknown: 1
               waiting: 0
         result: 2 sessions · 0 working · 0 waiting · 1 idle · 1 unknown
+      # A single active subagent appends singular subagent at the end.
+      - params:
+          - counts:
+              busy: 1
+              idle: 0
+              remote: 0
+              subagents: 1
+              total: 1
+              unknown: 0
+              waiting: 0
+        result: 1 session · 1 working · 0 waiting · 0 idle · 1 subagent
+      # Multiple active subagents append plural subagents after remote.
+      - params:
+          - counts:
+              busy: 2
+              idle: 0
+              remote: 1
+              subagents: 3
+              total: 2
+              unknown: 0
+              waiting: 0
+        result: 2 sessions · 2 working · 0 waiting · 0 idle · 1 remote · 3 subagents
+  resolveToggledSessionKey:
+    terms:
+      # Adding into an empty list yields the single key.
+      - params:
+          - key: 'local:opencode:sid-1:x'
+            keys: []
+        result:
+          - 'local:opencode:sid-1:x'
+      # Adding an absent key appends it.
+      - params:
+          - key: 'local:claude-code:sid-2:202'
+            keys:
+              - 'local:opencode:sid-1:x'
+        result:
+          - 'local:opencode:sid-1:x'
+          - 'local:claude-code:sid-2:202'
+      # Toggling a present key removes it while keeping the rest.
+      - params:
+          - key: 'local:opencode:sid-1:x'
+            keys:
+              - 'local:opencode:sid-1:x'
+              - 'local:claude-code:sid-2:202'
+        result:
+          - 'local:claude-code:sid-2:202'
+      # Toggling the only key returns an empty list.
+      - params:
+          - key: 'local:opencode:sid-1:x'
+            keys:
+              - 'local:opencode:sid-1:x'
+        result: []
+  resolveTotalSubagentCount:
+    terms:
+      # Empty list totals zero.
+      - params:
+          - sessions: []
+        result: 0
+      # Sessions without subagents total zero.
+      - params:
+          - sessions:
+              - cwd: /a
+                kind: ''
+                name: s1
+                provider: opencode
+                sessionId: sid-1
+                startedAt: 0
+                status: idle
+        result: 0
+      # Sums across stacked sessions while handling empty and missing arrays.
+      - params:
+          - sessions:
+              - cwd: /a
+                kind: ''
+                name: s1
+                provider: opencode
+                sessionId: sid-1
+                startedAt: 0
+                status: busy
+                subagents:
+                  - agent: explorer
+                    model: glm-5.4
+                    name: explore
+                    sessionId: sub-1
+                    startedAt: 0
+                    status: busy
+                  - agent: reviewer
+                    model: claude-sonnet-4
+                    name: review
+                    sessionId: sub-2
+                    startedAt: 0
+                    status: waiting
+              - cwd: /b
+                kind: interactive
+                name: s2
+                pid: 10
+                provider: claude-code
+                sessionId: sid-2
+                startedAt: 0
+                status: busy
+                subagents:
+                  - agent: tester
+                    model: claude-sonnet-4
+                    name: test
+                    sessionId: sub-3
+                    startedAt: 0
+                    status: busy
+              - cwd: /c
+                kind: ''
+                name: s3
+                provider: opencode
+                sessionId: sid-3
+                startedAt: 0
+                status: idle
+                subagents: []
+        result: 3
+  resolveUptimeLabel:
+    terms:
+      # Clock skew (startedAt ahead of nowMs) still reads as up under 1m.
+      - params:
+          - nowMs: 999000
+            startedAt: 1000000
+        result: up under 1m
+      # Exact zero duration reads as up under 1m.
+      - params:
+          - nowMs: 1000000
+            startedAt: 1000000
+        result: up under 1m
+      # Thirty seconds reads as up under 1m.
+      - params:
+          - nowMs: 1030000
+            startedAt: 1000000
+        result: up under 1m
+      # Five minutes.
+      - params:
+          - nowMs: 1300000
+            startedAt: 1000000
+        result: up 5m
+      # Sixty minutes reads as hours and zero minutes.
+      - params:
+          - nowMs: 4600000
+            startedAt: 1000000
+        result: up 1h 0m
+      # Ninety minutes reads as hours and minutes.
+      - params:
+          - nowMs: 6400000
+            startedAt: 1000000
+        result: up 1h 30m
+      # Twenty five hours rolls into days and hours.
+      - params:
+          - nowMs: 91000000
+            startedAt: 1000000
+        result: up 1d 1h

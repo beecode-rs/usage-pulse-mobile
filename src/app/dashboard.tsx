@@ -12,6 +12,7 @@ import { stateSyncServiceSingleton } from '@/business/service/state-sync-service
 import { useAppStateStore } from '@/business/store/app-state-store'
 import { constant } from '@/util/constant'
 import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
+import { sessionPresentationUtil } from '@/util/session-presentation-util'
 import { SessionRow } from '@/ui-component/dashboard/session-row'
 import { SessionsSummaryLine } from '@/ui-component/dashboard/sessions-summary-line'
 import { UnreachableHostsNote } from '@/ui-component/dashboard/unreachable-hosts-note'
@@ -41,6 +42,7 @@ const resolveConnectionBanner = (params: {
 
 export default function DashboardScreen(): ReactElement {
   const { connectionStatus, sessions, usage } = useAppStateStore()
+  const [expandedSubagentSessionKeys, setExpandedSubagentSessionKeys] = useState<string[]>([])
   const [finishedAtBySessionId, setFinishedAtBySessionId] = useState<Record<string, number>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
   const theme = useTheme()
@@ -69,6 +71,36 @@ export default function DashboardScreen(): ReactElement {
       })
     })
   }, [sessions])
+
+  useEffect(() => {
+    return useAppStateStore.subscribe((nextState, previousState) => {
+      if (nextState.sessions === previousState.sessions) {
+        return
+      }
+      const nextSessions = nextState.sessions
+      if (nextSessions === undefined) {
+        setExpandedSubagentSessionKeys([])
+        return
+      }
+      const hasSnapshotError = nextSessions.errorMessage !== undefined && nextSessions.errorMessage !== ''
+      if (hasSnapshotError) {
+        return
+      }
+      setExpandedSubagentSessionKeys((previousKeys) => {
+        if (previousKeys.length === 0) {
+          return previousKeys
+        }
+        const retainedKeys = sessionPresentationUtil.resolveRetainedSubagentKeys({
+          expandedSubagentSessionKeys: previousKeys,
+          sessions: nextSessions.sessions,
+        })
+        if (retainedKeys.length === previousKeys.length) {
+          return previousKeys
+        }
+        return retainedKeys
+      })
+    })
+  }, [])
 
   const handleRefresh = (): void => {
     setIsRefreshing(true)
@@ -127,11 +159,24 @@ export default function DashboardScreen(): ReactElement {
     return <View style={styles.cardList}>{usage.providers.map(renderTrackerCard)}</View>
   }
 
+  const handleToggleSubagents = (params: { key: string }): void => {
+    const { key } = params
+    setExpandedSubagentSessionKeys((previousKeys) => {
+      return sessionPresentationUtil.resolveToggledSessionKey({ key, keys: previousKeys })
+    })
+  }
+
   const renderSessionRow = (session: SessionInfo): ReactElement => {
+    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
+
     return (
       <SessionRow
         finishedAtMs={finishedAtBySessionId[session.sessionId]}
-        key={session.sessionId}
+        isSubagentsExpanded={expandedSubagentSessionKeys.includes(sessionKey)}
+        key={sessionKey}
+        onToggleSubagents={() => {
+          handleToggleSubagents({ key: sessionKey })
+        }}
         pulseMs={constant.sessionPulse.finishedDefaultMs}
         session={session}
       />

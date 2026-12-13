@@ -5,28 +5,15 @@ import { SessionStatusMapper } from '@/business/enum/session-status-mapper-enum'
 import { useTheme } from '@/business/hook/use-theme'
 import { type SessionInfo } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
-import { sessionPresentationUtil } from '@/util/session-presentation-util'
 import { SessionFinishedPulse } from '@/ui-component/dashboard/session-finished-pulse'
 import { SessionOriginIcon } from '@/ui-component/dashboard/session-origin-icon'
 import { SessionProviderBadge } from '@/ui-component/dashboard/session-provider-badge'
+import { SessionStack } from '@/ui-component/dashboard/session-stack'
+import { SessionStatusDot } from '@/ui-component/dashboard/session-status-dot'
+import { SessionSubagentsSection } from '@/ui-component/dashboard/session-subagents-section'
 import { SessionWaitingPulse } from '@/ui-component/dashboard/session-waiting-pulse'
-
-const TICK_INTERVAL_MS = 30_000
-
-const resolveStatusColor = (params: { status: SessionStatusMapper; theme: ThemePalette }): string => {
-  const { status, theme } = params
-  switch (status) {
-    case SessionStatusMapper.BUSY: {
-      return theme.good
-    }
-    case SessionStatusMapper.WAITING: {
-      return theme.sessionWaiting
-    }
-    default: {
-      return theme.muted
-    }
-  }
-}
+import { constant } from '@/util/constant'
+import { sessionPresentationUtil } from '@/util/session-presentation-util'
 
 const resolveStatusText = (status: SessionStatusMapper): string => {
   switch (status) {
@@ -45,12 +32,20 @@ const resolveStatusText = (status: SessionStatusMapper): string => {
   }
 }
 
-export const SessionRow = (props: { finishedAtMs?: number; pulseMs: number; session: SessionInfo }): ReactElement => {
-  const { finishedAtMs, pulseMs, session } = props
+export const SessionRow = (props: {
+  finishedAtMs?: number
+  isSubagentsExpanded: boolean
+  onToggleSubagents: () => void
+  pulseMs: number
+  session: SessionInfo
+}): ReactElement => {
+  const { finishedAtMs, isSubagentsExpanded, onToggleSubagents, pulseMs, session } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
+  const subagents = session.subagents ?? []
   const sessionTitle = sessionPresentationUtil.resolveSessionTitle({ session })
   const sessionTitleParts = sessionPresentationUtil.resolveSessionTitleParts({ title: sessionTitle })
+  const statusColor = sessionPresentationUtil.resolveStatusColor({ status: session.status, theme })
   const [now, setNow] = useState((): number => {
     return Date.now()
   })
@@ -58,7 +53,7 @@ export const SessionRow = (props: { finishedAtMs?: number; pulseMs: number; sess
   useEffect(() => {
     const intervalId = setInterval(() => {
       setNow(Date.now())
-    }, TICK_INTERVAL_MS)
+    }, constant.sessionPulse.tickIntervalMs)
 
     return () => {
       clearInterval(intervalId)
@@ -90,36 +85,45 @@ export const SessionRow = (props: { finishedAtMs?: number; pulseMs: number; sess
   }
 
   return (
-    <View style={[styles.row, { borderLeftColor: resolveStatusColor({ status: session.status, theme }) }]}>
-      <SessionFinishedPulse finishedAtMs={finishedAtMs} nowMs={now} pulseMs={pulseMs} />
-      <SessionWaitingPulse isWaiting={session.status === SessionStatusMapper.WAITING} />
-      <View style={styles.rowHeader}>
-        <View style={styles.titleWrap}>
-          <SessionOriginIcon isRemote={session.hostId !== undefined} />
-          <Text numberOfLines={1} style={styles.title}>
-            {sessionTitleParts.name}
-            {sessionTitleParts.suffix !== undefined && (
-              <Text style={styles.titleSuffix}> ({sessionTitleParts.suffix})</Text>
+    <SessionStack isExpanded={isSubagentsExpanded} onToggle={onToggleSubagents} session={session}>
+      <View style={[styles.row, { borderLeftColor: statusColor }]}>
+        <SessionFinishedPulse finishedAtMs={finishedAtMs} nowMs={now} pulseMs={pulseMs} />
+        <SessionWaitingPulse isWaiting={session.status === SessionStatusMapper.WAITING} />
+        <View style={styles.rowHeader}>
+          <View style={styles.titleWrap}>
+            <SessionOriginIcon isRemote={session.hostId !== undefined} />
+            <Text numberOfLines={1} style={styles.title}>
+              {sessionTitleParts.name}
+              {sessionTitleParts.suffix !== undefined && (
+                <Text style={styles.titleSuffix}> ({sessionTitleParts.suffix})</Text>
+              )}
+            </Text>
+            {session.hostId !== undefined && session.hostLabel !== undefined && (
+              <View style={styles.hostWrap}>
+                <Text style={styles.host}>{session.hostLabel}</Text>
+              </View>
             )}
-          </Text>
-          {session.hostId !== undefined && session.hostLabel !== undefined && (
-            <View style={styles.hostWrap}>
-              <Text style={styles.host}>{session.hostLabel}</Text>
-            </View>
-          )}
+          </View>
         </View>
-      </View>
-      <View style={styles.metaRow}>
-        <SessionProviderBadge provider={session.provider} />
-        <View style={styles.chip}>
-          <View style={[styles.chipDot, { backgroundColor: resolveStatusColor({ status: session.status, theme }) }]} />
-          <Text style={[styles.chipText, { color: resolveStatusColor({ status: session.status, theme }) }]}>
-            {resolveStatusText(session.status)}
-          </Text>
+        <View style={styles.metaRow}>
+          <SessionProviderBadge provider={session.provider} />
+          <View style={styles.chip}>
+            <SessionStatusDot isPulsing={session.status === SessionStatusMapper.BUSY} status={session.status} />
+            <Text style={[styles.chipText, { color: statusColor }]}>{resolveStatusText(session.status)}</Text>
+          </View>
+          {renderMeta()}
         </View>
-        {renderMeta()}
+        {subagents.length > 0 && (
+          <SessionSubagentsSection
+            isExpanded={isSubagentsExpanded}
+            nowMs={now}
+            onToggle={onToggleSubagents}
+            ownStatus={session.ownStatus}
+            subagents={subagents}
+          />
+        )}
       </View>
-    </View>
+    </SessionStack>
   )
 }
 
@@ -135,11 +139,6 @@ const createStyles = (params: { theme: ThemePalette }) => {
       gap: 6,
       paddingHorizontal: 8,
       paddingVertical: 3,
-    },
-    chipDot: {
-      borderRadius: 4,
-      height: 7,
-      width: 7,
     },
     chipText: {
       fontSize: 11,

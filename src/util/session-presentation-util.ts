@@ -1,12 +1,14 @@
 import { SessionProviderMapper } from '@/business/enum/session-provider-mapper-enum'
 import { SessionStatusMapper } from '@/business/enum/session-status-mapper-enum'
-import { type SessionInfo } from '@/business/model/session-model'
+import { type SessionInfo, type SessionSubagentInfo } from '@/business/model/session-model'
+import { type ThemePalette } from '@/business/model/theme-model'
 import { timeUntilUtil } from '@/util/time-until-util'
 
 export type SessionSummaryCounts = {
   busy: number
   idle: number
   remote: number
+  subagents: number
   total: number
   unknown: number
   waiting: number
@@ -60,6 +62,37 @@ export const sessionPresentationUtil = {
     }
   },
 
+  resolveRetainedSubagentKeys: (params: {
+    expandedSubagentSessionKeys: string[]
+    sessions: SessionInfo[]
+  }): string[] => {
+    const { expandedSubagentSessionKeys, sessions } = params
+    const stackedSessionKeys = new Set(
+      sessions
+        .filter((session) => {
+          return (session.subagents ?? []).length > 0
+        })
+        .map((session) => {
+          return sessionPresentationUtil.resolveSessionKey({ session })
+        }),
+    )
+
+    return expandedSubagentSessionKeys.filter((sessionKey) => {
+      return stackedSessionKeys.has(sessionKey)
+    })
+  },
+
+  resolveSessionKey: (params: { session: SessionInfo }): string => {
+    const { session } = params
+    const hostId = session.hostId ?? 'local'
+
+    if (session.pid === undefined) {
+      return `${hostId}:${session.provider}:${session.sessionId}:x`
+    }
+
+    return `${hostId}:${session.provider}:${session.sessionId}:${String(session.pid)}`
+  },
+
   resolveSessionTitle: (params: { session: SessionInfo }): string => {
     const { session } = params
     if (session.name !== '') {
@@ -103,6 +136,76 @@ export const sessionPresentationUtil = {
     return 'sessions'
   },
 
+  resolveStatusColor: (params: {
+    status: SessionStatusMapper
+    theme: Pick<ThemePalette, 'good' | 'muted' | 'sessionWaiting'>
+  }): string => {
+    const { status, theme } = params
+    switch (status) {
+      case SessionStatusMapper.BUSY: {
+        return theme.good
+      }
+      case SessionStatusMapper.WAITING: {
+        return theme.sessionWaiting
+      }
+      default: {
+        return theme.muted
+      }
+    }
+  },
+
+  resolveSubagentCountLabel: (params: { subagents: SessionSubagentInfo[] }): string => {
+    const { subagents } = params
+    const waitingCount = subagents.filter((subagent) => {
+      return subagent.status === SessionStatusMapper.WAITING
+    }).length
+    const subagentsWord = sessionPresentationUtil.resolveSubagentsWord({ total: subagents.length })
+    const baseLabel = `${String(subagents.length)} active ${subagentsWord}`
+
+    if (waitingCount > 0) {
+      return `${baseLabel} · ${String(waitingCount)} waiting`
+    }
+
+    return baseLabel
+  },
+
+  resolveSubagentsStatus: (params: { subagents: SessionSubagentInfo[] }): SessionStatusMapper => {
+    const { subagents } = params
+    const hasWaitingSubagent = subagents.some((subagent) => {
+      return subagent.status === SessionStatusMapper.WAITING
+    })
+
+    if (hasWaitingSubagent) {
+      return SessionStatusMapper.WAITING
+    }
+
+    return SessionStatusMapper.BUSY
+  },
+
+  resolveSubagentsWord: (params: { total: number }): string => {
+    const { total } = params
+    if (total === 1) {
+      return 'subagent'
+    }
+    return 'subagents'
+  },
+
+  resolveSubagentTitle: (params: { subagent: SessionSubagentInfo }): string => {
+    const { subagent } = params
+    const name = subagent.name.trim()
+    const agent = subagent.agent.trim()
+
+    if (name !== '') {
+      return name
+    }
+
+    if (agent !== '') {
+      return agent
+    }
+
+    return 'Background subagent'
+  },
+
   resolveSummaryCounts: (params: { sessions: SessionInfo[] }): SessionSummaryCounts => {
     const { sessions } = params
     return {
@@ -115,6 +218,7 @@ export const sessionPresentationUtil = {
       remote: sessions.filter((session) => {
         return session.hostId !== undefined
       }).length,
+      subagents: sessionPresentationUtil.resolveTotalSubagentCount({ sessions }),
       total: sessions.length,
       unknown: sessions.filter((session) => {
         return session.status === SessionStatusMapper.UNKNOWN
@@ -139,6 +243,42 @@ export const sessionPresentationUtil = {
     if (counts.remote > 0) {
       summaryParts.push(`${String(counts.remote)} remote`)
     }
+    if (counts.subagents > 0) {
+      summaryParts.push(
+        `${String(counts.subagents)} ${sessionPresentationUtil.resolveSubagentsWord({ total: counts.subagents })}`,
+      )
+    }
     return summaryParts.join(' · ')
+  },
+
+  resolveToggledSessionKey: (params: { key: string; keys: string[] }): string[] => {
+    const { key, keys } = params
+
+    if (keys.includes(key)) {
+      return keys.filter((candidateKey) => {
+        return candidateKey !== key
+      })
+    }
+
+    return [...keys, key]
+  },
+
+  resolveTotalSubagentCount: (params: { sessions: SessionInfo[] }): number => {
+    const { sessions } = params
+
+    return sessions.reduce<number>((total, session) => {
+      return total + (session.subagents ?? []).length
+    }, 0)
+  },
+
+  resolveUptimeLabel: (params: { nowMs: number; startedAt: number }): string => {
+    const { nowMs, startedAt } = params
+    const duration = timeUntilUtil.resolveTimeUntil({ nowMs: startedAt, resetAt: nowMs })
+
+    if (duration === '' || duration === 'now') {
+      return 'up under 1m'
+    }
+
+    return `up ${duration}`
   },
 }

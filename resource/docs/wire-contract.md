@@ -8,6 +8,13 @@
   regenerable on the desktop app's **Mobile** page.
 - REST: `GET /api/health` (health check) and `GET /api/state` (full
   hydration), both requiring `Authorization: Bearer <token>`.
+- REST commands (same bearer token, JSON body): `POST /api/tracker/refresh`
+  (`{ trackerId }`), `POST /api/tracker/set-paused`
+  (`{ isAutoRefreshPaused, trackerId }`) and `POST /api/tracker/trigger`
+  (`{ trackerId }`). All three answer with the full state. The trigger route
+  answers before the prompt finishes: the run's `isTriggering` flag and, when
+  it fails, its `triggerErrorMessage` arrive on later `usage-snapshot`
+  messages, so the app never applies the trigger response to its store.
 - WebSocket: `/ws` authenticated with `?token=` on the upgrade (React Native
   WebSocket cannot set headers). On every (re)connection the server
   immediately pushes a full `state` message, so reconnects never show stale

@@ -8,11 +8,13 @@ import { MoreIcon } from '@/ui-component/icon/more-icon'
 import { PauseIcon } from '@/ui-component/icon/pause-icon'
 import { PlayIcon } from '@/ui-component/icon/play-icon'
 import { RetryIcon } from '@/ui-component/icon/retry-icon'
+import { ZapIcon } from '@/ui-component/icon/zap-icon'
 
 type UsageTrackerMenuProps = {
   isPaused: boolean
   onPauseResumePress: () => void
   onRefreshPress: () => void
+  onTriggerPress: () => void
 }
 
 type PauseResumeItemView = {
@@ -41,7 +43,7 @@ const resolveTriggerIconColor = (params: { isMenuOpen: boolean; theme: ThemePale
 }
 
 export const UsageTrackerMenu = (props: UsageTrackerMenuProps): ReactElement => {
-  const { isPaused, onPauseResumePress, onRefreshPress } = props
+  const { isPaused, onPauseResumePress, onRefreshPress, onTriggerPress } = props
   const [dropdownTop, setDropdownTop] = useState(0)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const theme = useTheme()
@@ -82,6 +84,13 @@ export const UsageTrackerMenu = (props: UsageTrackerMenuProps): ReactElement => 
       <Modal animationType="fade" onRequestClose={handleClose} statusBarTranslucent transparent visible={isMenuOpen}>
         <Pressable onPress={handleClose} style={styles.backdrop}>
           <View style={[styles.dropdown, { top: dropdownTop }]}>
+            <HeaderMenuItem
+              icon={<ZapIcon color={theme.muted} />}
+              label="Trigger now"
+              onPress={() => {
+                return handleMenuSelect({ onPress: onTriggerPress })
+              }}
+            />
             <HeaderMenuItem
               icon={<RetryIcon color={theme.muted} />}
               label="Refresh now"

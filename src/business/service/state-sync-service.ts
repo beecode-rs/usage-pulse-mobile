@@ -116,6 +116,15 @@ export class StateSyncService {
     }
   }
 
+  async triggerTracker(params: { trackerId: string }): Promise<void> {
+    const { trackerId } = params
+    await this._runCommandBySavedConfig({
+      runCommand: (config) => {
+        return this._apiClient.triggerTracker({ config, trackerId })
+      },
+    })
+  }
+
   protected _ensureWsListeners(): void {
     if (this._isListening) {
       return
@@ -156,22 +165,42 @@ export class StateSyncService {
     })
   }
 
+  protected async _resolveSavedConfigIfExists(): Promise<ConnectionConfig | undefined> {
+    try {
+      return await connectionConfigService.loadConfig()
+    } catch {
+      return undefined
+    }
+  }
+
+  protected async _runCommandBySavedConfig(params: {
+    runCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
+  }): Promise<ApiClientResult<MobileStateResponse> | undefined> {
+    const { runCommand } = params
+    const config = await this._resolveSavedConfigIfExists()
+
+    if (config === undefined) {
+      return undefined
+    }
+
+    try {
+      return await runCommand(config)
+    } catch {
+      return undefined
+    }
+  }
+
   protected async _sendCommandBySavedConfig(params: {
     sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
   }): Promise<void> {
     const { sendCommand } = params
+    const stateResult = await this._runCommandBySavedConfig({ runCommand: sendCommand })
 
-    try {
-      const config = await connectionConfigService.loadConfig()
-
-      if (config === undefined) {
-        return
-      }
-
-      this._dispatchStateResult({ stateResult: await sendCommand(config) })
-    } catch {
+    if (stateResult === undefined) {
       return
     }
+
+    this._dispatchStateResult({ stateResult })
   }
 
   protected _isNotificationWorthy(

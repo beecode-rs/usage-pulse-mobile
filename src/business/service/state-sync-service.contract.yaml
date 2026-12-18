@@ -10,8 +10,9 @@
 # The tracker commands (refreshTracker, setTrackerPaused) load the saved
 # connection config, send the command through the api client, and apply the
 # returned state the same way; without a config or on a failed command they
-# are no-ops. The api client and the connection config service are module
-# mocks in the harness.
+# are no-ops. triggerTracker sends its command the same way but never applies
+# the response (see its terms). The api client and the connection config
+# service are module mocks in the harness.
 subject: stateSyncContractHarness
 module: ./__tests__/_state-sync-service-contract-harness.js
 subjectType: function
@@ -354,3 +355,36 @@ methods:
                 usage:
                   - label: Weekly
                     usedPercent: 64
+  triggerTrackerWhenDispatched:
+    terms:
+      # With a saved connection config, a tracker trigger sends the command
+      # through the api client. Unlike refresh, the returned state is NOT
+      # applied: it is the state as of the moment the run started, and applying
+      # it could overwrite a newer ws snapshot (a fast failure) and leave the
+      # card stuck on "triggering". Progress and the outcome arrive as ws
+      # snapshots (isTriggering, triggerErrorMessage).
+      - params:
+          - trackerId: tracker-zai
+        result:
+          triggerTrackerParams:
+            - trackerId: tracker-zai
+          usage: null
+  triggerTrackerWhenFailed:
+    terms:
+      # A failed request (here a timeout) changes nothing: the desktop answers
+      # a trigger at once and runs the prompt in the background, and a lost
+      # answer is covered by the ws snapshots that report how the run went.
+      - params:
+          - trackerId: tracker-zai
+        result:
+          triggerTrackerParams:
+            - trackerId: tracker-zai
+          usage: null
+  triggerTrackerWhenNoConfig:
+    terms:
+      # Without a saved config the command never reaches the api client.
+      - params:
+          - trackerId: tracker-zai
+        result:
+          triggerTrackerParams: []
+          usage: null

@@ -49,6 +49,20 @@ export class ApiClientService {
     })
   }
 
+  async triggerTracker(params: {
+    config: ConnectionConfig
+    trackerId: string
+  }): Promise<ApiClientResult<MobileStateResponse>> {
+    const { config, trackerId } = params
+
+    return this._requestParsedByPath({
+      body: { trackerId },
+      config,
+      path: '/api/tracker/trigger',
+      schema: mobileStateResponseSchema,
+    })
+  }
+
   resolveApiBaseUrl(params: { host: string; port: number }): string {
     const { host, port } = params
     const normalizedHost = this._normalizeHost(host)

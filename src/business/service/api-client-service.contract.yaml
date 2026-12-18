@@ -182,3 +182,40 @@ methods:
         result:
           error: unauthorized
           success: false
+  triggerTrackerRequestWhenOk:
+    terms:
+      # A tracker trigger posts the trackerId as a json body with the bearer
+      # token to the tracker trigger command route, shaped exactly like the
+      # refresh command, and parses the state response the desktop answers with.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            trackerId: tracker-zai
+        result:
+          body: '{"trackerId":"tracker-zai"}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            data:
+              sessions: null
+              usage:
+                providers: []
+            success: true
+          url: 'http://192.168.1.10:8787/api/tracker/trigger'
+  triggerTrackerWhenNotSupported:
+    terms:
+      # A desktop too old to know the route answers 404 not-found; the body
+      # fails the state schema and maps to invalid-response, so the command is
+      # a harmless no-op against an outdated desktop.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            trackerId: tracker-zai
+        result:
+          error: invalid-response
+          success: false

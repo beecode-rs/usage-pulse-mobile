@@ -1,12 +1,37 @@
 import { vi } from 'vitest'
 
+import { type ApiClientResult } from '@/business/model/api-client-model'
 import { type ConnectionConfig } from '@/business/model/connection-config-model'
+import { type MobileStateResponse } from '@/business/model/mobile-api-model'
 import { ApiClientService } from '@/business/service/api-client-service'
 import { constant } from '@/util/constant'
 
 const fetchMock = vi.fn()
 
 vi.stubGlobal('fetch', fetchMock)
+
+const recordCommandRequest = async (params: {
+  config: ConnectionConfig
+  sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
+}) => {
+  const { config, sendCommand } = params
+  fetchMock.mockImplementation(() => {
+    return Promise.resolve(new Response(JSON.stringify({ sessions: null, usage: { providers: [] } }), { status: 200 }))
+  })
+
+  const result = await sendCommand(config)
+  const firstCall = fetchMock.mock.calls[0]
+  const headers = firstCall?.[1]?.headers as Record<string, string> | undefined
+
+  return {
+    body: firstCall?.[1]?.body,
+    hasAuthorizationHeader: headers?.Authorization === `Bearer ${config.token}`,
+    hasJsonContentType: headers?.['content-type'] === 'application/json',
+    method: firstCall?.[1]?.method,
+    result,
+    url: firstCall?.[0],
+  }
+}
 
 export const apiClientServiceContractHarness = {
   fetchHealthWhenInvalidResponse: async (params: { config: ConnectionConfig }) => {
@@ -144,5 +169,25 @@ export const apiClientServiceContractHarness = {
     })
 
     return await new ApiClientService().setTrackerPaused({ config, isAutoRefreshPaused, trackerId })
+  },
+
+  triggerTrackerRequestWhenOk: async (params: { config: ConnectionConfig; trackerId: string }) => {
+    const { config, trackerId } = params
+
+    return await recordCommandRequest({
+      config,
+      sendCommand: (commandConfig) => {
+        return new ApiClientService().triggerTracker({ config: commandConfig, trackerId })
+      },
+    })
+  },
+
+  triggerTrackerWhenNotSupported: async (params: { config: ConnectionConfig; trackerId: string }) => {
+    const { config, trackerId } = params
+    fetchMock.mockImplementation(() => {
+      return Promise.resolve(new Response(JSON.stringify({ error: 'not found' }), { status: 404 }))
+    })
+
+    return await new ApiClientService().triggerTracker({ config, trackerId })
   },
 }

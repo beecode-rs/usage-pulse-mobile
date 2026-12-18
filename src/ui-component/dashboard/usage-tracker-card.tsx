@@ -232,9 +232,22 @@ export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }):
               isPaused={isAutoRefreshPaused}
               onPauseResumePress={handlePauseResumePress}
               onRefreshPress={handleRefreshPress}
+              onTriggerPress={() => {
+                void stateSyncServiceSingleton().triggerTracker({ trackerId: providerSnapshot.trackerId })
+              }}
             />
           </View>
         </View>
+        {providerSnapshot.isTriggering && (
+          <Text numberOfLines={1} style={[styles.triggerMessage, { color: theme.accent }]}>
+            Sending trigger prompt…
+          </Text>
+        )}
+        {providerSnapshot.triggerErrorMessage !== undefined && (
+          <Text numberOfLines={3} style={[styles.triggerMessage, { color: theme.critical }]}>
+            {providerSnapshot.triggerErrorMessage}
+          </Text>
+        )}
         {renderBody()}
       </View>
     </View>
@@ -287,6 +300,9 @@ const createStyles = (params: { theme: ThemePalette }) => {
       flexShrink: 1,
       fontSize: 16,
       fontWeight: '600',
+    },
+    triggerMessage: {
+      fontSize: 12,
     },
     windows: {
       gap: 12,

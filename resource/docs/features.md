@@ -12,8 +12,21 @@ settings, and its edge cases.
 The dashboard mirrors the desktop app: one usage card per tracker plus live
 session rows, updated over the WebSocket connection. On every (re)connection
 the desktop pushes a full state snapshot first, so the dashboard never shows
-stale data; if the connection drops, the app reconnects automatically. The
-app is read-only — it has no controls for the desktop.
+stale data; if the connection drops, the app reconnects automatically.
+
+Each usage card has a **⋯** menu with three commands for the desktop, each
+running on the desktop itself. **Trigger now** sends the tracker's tiny trigger
+prompt to open a fresh 5-hour window (the prompt and the model are set per
+tracker in the desktop app). **Refresh now** polls the tracker right away.
+**Pause auto-refresh** / **Resume auto-refresh** toggles its polling.
+
+While the trigger prompt runs the card shows "Sending trigger prompt…". When
+it exits cleanly the desktop polls the tracker, so the new window appears; if
+it failed, the card shows why (for example the `claude` CLI was not found).
+The desktop answers a trigger at once and reports the run over the WebSocket,
+so the command works even though it takes longer than the app's five second
+request timeout. An older desktop without the trigger route ignores the
+command.
 
 ## Notifications
 

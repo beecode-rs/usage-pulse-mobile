@@ -28,6 +28,7 @@ const commandMocks = vi.hoisted(() => {
       success: true,
     } as ApiClientResult<MobileStateResponse>,
     setTrackerPausedParams: [] as { isAutoRefreshPaused: boolean; trackerId: string }[],
+    triggerTrackerParams: [] as { trackerId: string }[],
   }
 })
 
@@ -59,6 +60,12 @@ vi.mock('@/business/service/api-client-service', () => {
         trackerId: string
       }): Promise<typeof commandMocks.result> {
         commandMocks.setTrackerPausedParams.push(params)
+
+        return Promise.resolve(commandMocks.result)
+      }
+
+      triggerTracker(params: { trackerId: string }): Promise<typeof commandMocks.result> {
+        commandMocks.triggerTrackerParams.push(params)
 
         return Promise.resolve(commandMocks.result)
       }
@@ -120,6 +127,7 @@ const resetCommandMocks = (params: { config?: { host: string; port: number; toke
   commandMocks.config = config
   commandMocks.refreshTrackerParams = []
   commandMocks.setTrackerPausedParams = []
+  commandMocks.triggerTrackerParams = []
   commandMocks.result = {
     data: {
       sessions: null,
@@ -147,6 +155,27 @@ const resetStore = (): void => {
     sessions: undefined,
     usage: undefined,
   })
+}
+
+const savedConfig = { host: '192.168.1.10', port: 8787, token: 'pairing-token' }
+
+const runTriggerScenario = async (params: {
+  commandResult?: ApiClientResult<MobileStateResponse>
+  config?: { host: string; port: number; token: string }
+  trackerId: string
+}) => {
+  const { commandResult, config, trackerId } = params
+  resetCommandMocks({ config })
+
+  if (commandResult !== undefined) {
+    commandMocks.result = commandResult
+  }
+
+  resetStore()
+  await new StateSyncService().triggerTracker({ trackerId })
+  const { usage } = useAppStateStore.getState()
+
+  return { triggerTrackerParams: commandMocks.triggerTrackerParams, usage: usage ?? null }
 }
 
 export const stateSyncContractHarness = {
@@ -236,5 +265,27 @@ export const stateSyncContractHarness = {
       setTrackerPausedParams: commandMocks.setTrackerPausedParams,
       usage: usage ?? null,
     }
+  },
+
+  triggerTrackerWhenDispatched: async (params: { trackerId: string }) => {
+    const { trackerId } = params
+
+    return await runTriggerScenario({ config: savedConfig, trackerId })
+  },
+
+  triggerTrackerWhenFailed: async (params: { trackerId: string }) => {
+    const { trackerId } = params
+
+    return await runTriggerScenario({
+      commandResult: { error: ApiClientErrorMapper.TIMEOUT, success: false },
+      config: savedConfig,
+      trackerId,
+    })
+  },
+
+  triggerTrackerWhenNoConfig: async (params: { trackerId: string }) => {
+    const { trackerId } = params
+
+    return await runTriggerScenario({ trackerId })
   },
 }

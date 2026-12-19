@@ -293,38 +293,92 @@ methods:
         result: sessions
   resolveStatusColor:
     terms:
-      # Busy status maps to the good color.
+      # Busy status maps to the sessionBusy color.
       - params:
           - status: busy
             theme:
-              good: '#0ca30c'
-              muted: '#898781'
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
               sessionWaiting: '#a78bfa'
-        result: '#0ca30c'
+        result: '#60a5fa'
       # Waiting status maps to sessionWaiting.
       - params:
           - status: waiting
             theme:
-              good: '#0ca30c'
-              muted: '#898781'
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
               sessionWaiting: '#a78bfa'
         result: '#a78bfa'
-      # Idle status maps to muted.
+      # Idle status maps to the sessionIdle color.
       - params:
           - status: idle
             theme:
-              good: '#0ca30c'
-              muted: '#898781'
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
               sessionWaiting: '#a78bfa'
-        result: '#898781'
-      # Unknown status maps to muted.
+        result: '#ffffff'
+      # Unknown status maps to the sessionIdle color.
       - params:
           - status: unknown
             theme:
-              good: '#0ca30c'
-              muted: '#898781'
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
               sessionWaiting: '#a78bfa'
-        result: '#898781'
+        result: '#ffffff'
+      # Idle with the finished flag set flashes the sessionFinished color.
+      - params:
+          - isFinished: true
+            status: idle
+            theme:
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
+              sessionWaiting: '#a78bfa'
+        result: '#0ca30c'
+      # Idle with the finished flag unset stays on the sessionIdle color.
+      - params:
+          - isFinished: false
+            status: idle
+            theme:
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
+              sessionWaiting: '#a78bfa'
+        result: '#ffffff'
+      # Busy ignores the finished flag and stays sessionBusy.
+      - params:
+          - isFinished: true
+            status: busy
+            theme:
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
+              sessionWaiting: '#a78bfa'
+        result: '#60a5fa'
+      # Waiting ignores the finished flag and stays sessionWaiting.
+      - params:
+          - isFinished: true
+            status: waiting
+            theme:
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
+              sessionWaiting: '#a78bfa'
+        result: '#a78bfa'
+      # Unknown ignores the finished flag and falls back to sessionIdle.
+      - params:
+          - isFinished: true
+            status: unknown
+            theme:
+              sessionBusy: '#60a5fa'
+              sessionFinished: '#0ca30c'
+              sessionIdle: '#ffffff'
+              sessionWaiting: '#a78bfa'
+        result: '#ffffff'
   resolveSubagentCountLabel:
     terms:
       # No subagents: plural wording with zero.

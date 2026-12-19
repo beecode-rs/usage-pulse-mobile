@@ -27,6 +27,9 @@ methods:
           paceGreen: ['#2aa2c1', '#28b89b', '#27b079', '#1fad3b', '#0ca30c']
           paceRed: ['#423bde', '#863bdb', '#d73ad4', '#d33a85', '#d03b3b']
           serious: '#ec835a'
+          sessionBusy: '#60a5fa'
+          sessionFinished: '#0ca30c'
+          sessionIdle: '#ffffff'
           sessionWaiting: '#a78bfa'
           sessionWaitingBorder: '#a78bfa59'
           sessionWaitingPillTint: '#a78bfa29'
@@ -53,6 +56,9 @@ methods:
           paceGreen: ['#0e7490', '#0891b2', '#0d9488', '#16a34a', '#15803d']
           paceRed: ['#4f46e5', '#7c3aed', '#c026d3', '#db2777', '#dc2626']
           serious: '#c2410c'
+          sessionBusy: '#2563eb'
+          sessionFinished: '#15803d'
+          sessionIdle: '#78716c'
           sessionWaiting: '#7c3aed'
           sessionWaitingBorder: '#7c3aed59'
           sessionWaitingPillTint: '#7c3aed29'

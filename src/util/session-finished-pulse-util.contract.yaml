@@ -1,5 +1,5 @@
 # Contract for sessionFinishedPulseUtil.
-# The dashboard session rows flash their whole border white for a short window
+# The dashboard session rows flash their whole border green for a short window
 # after the session finishes. resolveFinishedAtBySessionId maintains the stamp
 # map feeding that flash: a session that was busy in the previous snapshot and
 # idle in the current one is stamped finished at nowMs, entries for sessions

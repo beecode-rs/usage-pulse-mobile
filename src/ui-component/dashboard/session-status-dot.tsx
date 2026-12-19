@@ -31,11 +31,12 @@ const isPulseAnimationActive = (params: { isPulsing?: boolean; isReducedMotion: 
 }
 
 export const SessionStatusDot = (props: {
+  isFinished?: boolean
   isPulsing?: boolean
   isTopAligned?: boolean
   status: SessionStatusMapper
 }): ReactElement => {
-  const { isPulsing, isTopAligned, status } = props
+  const { isFinished, isPulsing, isTopAligned, status } = props
   const theme = useTheme()
   const isReducedMotion = useReducedMotion()
   const opacity = useSharedValue(1)
@@ -72,7 +73,7 @@ export const SessionStatusDot = (props: {
       style={[
         styles.dot,
         isTopAligned && styles.dotTopAligned,
-        { backgroundColor: sessionPresentationUtil.resolveStatusColor({ status, theme }) },
+        { backgroundColor: sessionPresentationUtil.resolveStatusColor({ isFinished, status, theme }) },
         animatedStyle,
       ]}
     />

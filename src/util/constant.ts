@@ -75,6 +75,11 @@ export const constant = {
   serverList: {
     storageKey: 'usage-pulse-mobile.server-list',
   },
+  sessionCard: {
+    borderLeftWidthPx: 3,
+    borderRadiusPx: 12,
+    borderWidthPx: 1,
+  },
   sessionPulse: {
     busyDotDurationMs: 1_600,
     busyDotMinOpacity: 0.35,

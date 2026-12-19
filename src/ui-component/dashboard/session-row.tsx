@@ -13,6 +13,7 @@ import { SessionStatusDot } from '@/ui-component/dashboard/session-status-dot'
 import { SessionSubagentsSection } from '@/ui-component/dashboard/session-subagents-section'
 import { SessionWaitingPulse } from '@/ui-component/dashboard/session-waiting-pulse'
 import { constant } from '@/util/constant'
+import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
 
 const resolveStatusText = (status: SessionStatusMapper): string => {
@@ -45,7 +46,6 @@ export const SessionRow = (props: {
   const subagents = session.subagents ?? []
   const sessionTitle = sessionPresentationUtil.resolveSessionTitle({ session })
   const sessionTitleParts = sessionPresentationUtil.resolveSessionTitleParts({ title: sessionTitle })
-  const statusColor = sessionPresentationUtil.resolveStatusColor({ status: session.status, theme })
   const [now, setNow] = useState((): number => {
     return Date.now()
   })
@@ -59,6 +59,28 @@ export const SessionRow = (props: {
       clearInterval(intervalId)
     }
   }, [])
+
+  useEffect(() => {
+    if (finishedAtMs === undefined || pulseMs <= 0) {
+      return
+    }
+
+    const delayMs = finishedAtMs + pulseMs - Date.now()
+    if (delayMs <= 0) {
+      return
+    }
+
+    const timeoutId = setTimeout(() => {
+      setNow(Date.now())
+    }, delayMs)
+
+    return () => {
+      clearTimeout(timeoutId)
+    }
+  }, [finishedAtMs, pulseMs])
+
+  const isFinished = sessionFinishedPulseUtil.isPulsing({ finishedAtMs, nowMs: now, pulseMs })
+  const statusColor = sessionPresentationUtil.resolveStatusColor({ isFinished, status: session.status, theme })
 
   const renderMeta = (): ReactElement | null => {
     if (session.transcript === undefined) {
@@ -108,7 +130,11 @@ export const SessionRow = (props: {
         <View style={styles.metaRow}>
           <SessionProviderBadge provider={session.provider} />
           <View style={styles.chip}>
-            <SessionStatusDot isPulsing={session.status === SessionStatusMapper.BUSY} status={session.status} />
+            <SessionStatusDot
+              isFinished={isFinished}
+              isPulsing={session.status === SessionStatusMapper.BUSY}
+              status={session.status}
+            />
             <Text style={[styles.chipText, { color: statusColor }]}>{resolveStatusText(session.status)}</Text>
           </View>
           {renderMeta()}
@@ -166,10 +192,9 @@ const createStyles = (params: { theme: ThemePalette }) => {
     row: {
       backgroundColor: theme.card,
       borderColor: theme.hairline,
-      borderRadius: 12,
-      borderLeftColor: theme.muted,
-      borderLeftWidth: 3,
-      borderWidth: 1,
+      borderRadius: constant.sessionCard.borderRadiusPx,
+      borderLeftWidth: constant.sessionCard.borderLeftWidthPx,
+      borderWidth: constant.sessionCard.borderWidthPx,
       gap: 8,
       padding: 12,
     },

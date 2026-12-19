@@ -67,11 +67,15 @@ const createStyles = (params: { theme: ThemePalette }) => {
   const { theme } = params
   return StyleSheet.create({
     overlay: {
-      ...StyleSheet.absoluteFill,
-      borderColor: theme.text,
-      borderRadius: 12,
-      borderLeftWidth: 3,
-      borderWidth: 1,
+      bottom: -constant.sessionCard.borderWidthPx,
+      left: -constant.sessionCard.borderLeftWidthPx,
+      position: 'absolute',
+      right: -constant.sessionCard.borderWidthPx,
+      top: -constant.sessionCard.borderWidthPx,
+      borderColor: theme.sessionFinished,
+      borderRadius: constant.sessionCard.borderRadiusPx,
+      borderLeftWidth: constant.sessionCard.borderLeftWidthPx,
+      borderWidth: constant.sessionCard.borderWidthPx,
     },
   })
 }

@@ -137,19 +137,26 @@ export const sessionPresentationUtil = {
   },
 
   resolveStatusColor: (params: {
+    isFinished?: boolean
     status: SessionStatusMapper
-    theme: Pick<ThemePalette, 'good' | 'muted' | 'sessionWaiting'>
+    theme: Pick<ThemePalette, 'sessionBusy' | 'sessionFinished' | 'sessionIdle' | 'sessionWaiting'>
   }): string => {
-    const { status, theme } = params
+    const { isFinished, status, theme } = params
     switch (status) {
       case SessionStatusMapper.BUSY: {
-        return theme.good
+        return theme.sessionBusy
+      }
+      case SessionStatusMapper.IDLE: {
+        if (isFinished) {
+          return theme.sessionFinished
+        }
+        return theme.sessionIdle
       }
       case SessionStatusMapper.WAITING: {
         return theme.sessionWaiting
       }
       default: {
-        return theme.muted
+        return theme.sessionIdle
       }
     }
   },

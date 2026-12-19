@@ -11,6 +11,9 @@ export type ThemePalette = {
   paceGreen: string[]
   paceRed: string[]
   serious: string
+  sessionBusy: string
+  sessionFinished: string
+  sessionIdle: string
   sessionWaiting: string
   sessionWaitingBorder: string
   sessionWaitingPillTint: string

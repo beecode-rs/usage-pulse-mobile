@@ -122,6 +122,11 @@ export const constant = {
     highUsagePercent: 85,
     limitReachedPercent: 95,
   },
+  usageTrackerCard: {
+    borderRadiusPx: 12,
+    borderWidthPx: 1,
+    refreshProgressBarHeightPx: 2,
+  },
   wsClient: {
     maxReconnectDelayMs: 30000,
     reconnectBaseDelayMs: 1000,

@@ -17,4 +17,30 @@ export const usageMeterUtil = {
 
     return Math.min(Math.max(remainingFraction, 0), 1) * 100
   },
+
+  resolveRefreshBarPercent(params: {
+    isAutoRefreshPaused?: boolean
+    nextRefreshAt?: number
+    nowMs: number
+    refreshIntervalMs?: number
+  }): number | undefined {
+    const { isAutoRefreshPaused, nextRefreshAt, nowMs, refreshIntervalMs } = params
+
+    if (
+      isAutoRefreshPaused ||
+      nextRefreshAt === undefined ||
+      refreshIntervalMs === undefined ||
+      refreshIntervalMs <= 0
+    ) {
+      return undefined
+    }
+
+    const remainingPercent = usageMeterUtil.resolveResetBarPercent({
+      nowMs,
+      resetAt: nextRefreshAt,
+      windowMs: refreshIntervalMs,
+    })
+
+    return 100 - remainingPercent
+  },
 }

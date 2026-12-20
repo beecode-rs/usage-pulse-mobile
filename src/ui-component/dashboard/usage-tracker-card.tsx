@@ -10,6 +10,7 @@ import { UsageStalenessUtil } from '@/business/util/usage-staleness-util'
 import { ZaiPeakUtil } from '@/business/util/zai-peak-util'
 import { constant } from '@/util/constant'
 import { usageMeterUtil } from '@/util/usage-meter-util'
+import { UsageRefreshProgressBar } from '@/ui-component/dashboard/usage-refresh-progress-bar'
 import { UsageStalePill } from '@/ui-component/dashboard/usage-stale-pill'
 import { UsageTrackerMenu } from '@/ui-component/dashboard/usage-tracker-menu'
 import { UsageWindowMeter } from '@/ui-component/dashboard/usage-window-meter'
@@ -249,6 +250,12 @@ export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }):
           </Text>
         )}
         {renderBody()}
+        <UsageRefreshProgressBar
+          isAutoRefreshPaused={isAutoRefreshPaused}
+          nextRefreshAt={providerSnapshot.nextRefreshAt}
+          nowMs={now}
+          refreshIntervalMs={providerSnapshot.refreshIntervalMs}
+        />
       </View>
     </View>
   )
@@ -260,8 +267,8 @@ const createStyles = (params: { theme: ThemePalette }) => {
     card: {
       backgroundColor: theme.card,
       borderColor: theme.hairline,
-      borderRadius: 12,
-      borderWidth: 1,
+      borderRadius: constant.usageTrackerCard.borderRadiusPx,
+      borderWidth: constant.usageTrackerCard.borderWidthPx,
       gap: 12,
       padding: 14,
     },

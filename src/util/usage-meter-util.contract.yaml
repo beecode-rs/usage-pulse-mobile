@@ -9,6 +9,14 @@
 # percents stay exact: resetAt 500000 at nowMs 0 means 50% remains, a resetAt
 # in the past means 0%, and a resetAt further out than the window clamps to
 # 100%.
+# resolveRefreshBarPercent answers the refresh bar's fill percent: the share
+# of the refresh interval already elapsed, so the bar fills from 0 to 100 as
+# the next auto-refresh approaches. It is undefined when there is nothing to
+# time: auto-refresh is paused, or nextRefreshAt or a positive
+# refreshIntervalMs is missing. It reuses resolveResetBarPercent, so the same
+# windowMs 1000000 keeps the elapsed percents exact: nextRefreshAt 500000 at
+# nowMs 0 means 50% elapsed, a nextRefreshAt in the past means 100%, and a
+# nextRefreshAt further out than the interval clamps to 0%.
 subject: usageMeterUtil
 module: ./usage-meter-util.js
 subjectType: function
@@ -59,3 +67,61 @@ methods:
             resetAt: 2000000
             windowMs: 1000000
         result: 100
+  resolveRefreshBarPercent:
+    terms:
+      # A paused auto-refresh has no refresh to count down to, so there is no bar.
+      - params:
+          - isAutoRefreshPaused: true
+            nextRefreshAt: 500000
+            nowMs: 0
+            refreshIntervalMs: 1000000
+        result: !undefined
+      # A missing nextRefreshAt leaves the bar untimed.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: !undefined
+            nowMs: 0
+            refreshIntervalMs: 1000000
+        result: !undefined
+      # A missing refreshIntervalMs leaves the bar untimed.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 500000
+            nowMs: 0
+            refreshIntervalMs: !undefined
+        result: !undefined
+      # A non-positive refreshIntervalMs has no span to fill, so there is no bar.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 500000
+            nowMs: 0
+            refreshIntervalMs: 0
+        result: !undefined
+      # Half the interval elapsed fills half the bar.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 500000
+            nowMs: 0
+            refreshIntervalMs: 1000000
+        result: 50
+      # A quarter elapsed fills a quarter of the bar.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 1000000
+            nowMs: 250000
+            refreshIntervalMs: 1000000
+        result: 25
+      # A refresh time already past fills the bar completely.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 1000000
+            nowMs: 2000000
+            refreshIntervalMs: 1000000
+        result: 100
+      # A next refresh further out than the interval clamps to an empty bar.
+      - params:
+          - isAutoRefreshPaused: false
+            nextRefreshAt: 2000000
+            nowMs: 0
+            refreshIntervalMs: 1000000
+        result: 0

@@ -1,15 +1,16 @@
 import { useRouter } from 'expo-router'
 import { type ReactElement, useEffect, useRef, useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { WsConnectionStatus } from '@/business/enum/ws-connection-status-enum'
 import { useTheme } from '@/business/hook/use-theme'
-import { type SessionInfo } from '@/business/model/session-model'
+import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { type ProviderSnapshot } from '@/business/model/usage-model'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
 import { useAppStateStore } from '@/business/store/app-state-store'
+import { SessionStuckUtil } from '@/business/util/session-stuck-util'
 import { constant } from '@/util/constant'
 import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
@@ -45,6 +46,7 @@ export default function DashboardScreen(): ReactElement {
   const [expandedSubagentSessionKeys, setExpandedSubagentSessionKeys] = useState<string[]>([])
   const [finishedAtBySessionId, setFinishedAtBySessionId] = useState<Record<string, number>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [refreshingSessionKeys, setRefreshingSessionKeys] = useState<string[]>([])
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const router = useRouter()
@@ -166,14 +168,109 @@ export default function DashboardScreen(): ReactElement {
     })
   }
 
+  const setSessionKeyRefreshing = (params: { isRefreshing: boolean; sessionKey: string }): void => {
+    const { isRefreshing, sessionKey } = params
+
+    setRefreshingSessionKeys((currentKeys) => {
+      if (isRefreshing) {
+        return [...currentKeys, sessionKey]
+      }
+
+      return currentKeys.filter((currentKey) => {
+        return currentKey !== sessionKey
+      })
+    })
+  }
+
+  const handleSessionRefresh = (params: { session: SessionInfo }): void => {
+    const { session } = params
+    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
+
+    setSessionKeyRefreshing({ isRefreshing: true, sessionKey })
+    void stateSyncServiceSingleton()
+      .refreshSessions()
+      .then((snapshot) => {
+        offerStuckSession({ nowMs: Date.now(), session, snapshot })
+      })
+      .finally(() => {
+        setSessionKeyRefreshing({ isRefreshing: false, sessionKey })
+      })
+  }
+
+  const handleStopSession = async (params: { session: SessionInfo }): Promise<void> => {
+    const { session } = params
+    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
+
+    setSessionKeyRefreshing({ isRefreshing: true, sessionKey })
+
+    try {
+      const isInterrupted = await stateSyncServiceSingleton().interruptSession({
+        hostId: session.hostId,
+        sessionId: session.sessionId,
+      })
+
+      if (!isInterrupted) {
+        Alert.alert(
+          'Could not stop the session',
+          'The desktop could not stop it. Try again, or stop it from the desktop.',
+          [{ text: 'OK' }],
+        )
+
+        return
+      }
+
+      await stateSyncServiceSingleton().refreshSessions()
+    } finally {
+      setSessionKeyRefreshing({ isRefreshing: false, sessionKey })
+    }
+  }
+
+  const showStopSessionAlert = (params: { nowMs: number; session: SessionInfo }): void => {
+    const { nowMs, session } = params
+
+    Alert.alert('Stop this session?', new SessionStuckUtil().resolveStopPromptMessage({ nowMs, session }), [
+      { style: 'cancel', text: 'Cancel' },
+      {
+        onPress: () => {
+          void handleStopSession({ session })
+        },
+        style: 'destructive',
+        text: 'Stop session',
+      },
+    ])
+  }
+
+  const offerStuckSession = (params: {
+    nowMs: number
+    session: SessionInfo
+    snapshot: SessionSnapshot | undefined
+  }): void => {
+    const { nowMs, session, snapshot } = params
+    const refreshedSession = sessionPresentationUtil.findSessionByKey({
+      session,
+      sessions: snapshot?.sessions ?? [],
+    })
+    const stuckSession = new SessionStuckUtil().resolveStuckSession({ nowMs, session: refreshedSession })
+
+    if (stuckSession === undefined) {
+      return
+    }
+
+    showStopSessionAlert({ nowMs, session: stuckSession })
+  }
+
   const renderSessionRow = (session: SessionInfo): ReactElement => {
     const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
 
     return (
       <SessionRow
         finishedAtMs={finishedAtBySessionId[session.sessionId]}
+        isRefreshing={refreshingSessionKeys.includes(sessionKey)}
         isSubagentsExpanded={expandedSubagentSessionKeys.includes(sessionKey)}
         key={sessionKey}
+        onRefresh={() => {
+          handleSessionRefresh({ session })
+        }}
         onToggleSubagents={() => {
           handleToggleSubagents({ key: sessionKey })
         }}

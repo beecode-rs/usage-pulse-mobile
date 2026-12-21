@@ -8,6 +8,7 @@ import {
   type MobileUsageWarningMessage,
   type MobileWsMessage,
 } from '@/business/model/mobile-api-model'
+import { type SessionSnapshot } from '@/business/model/session-model'
 import { ApiClientService } from '@/business/service/api-client-service'
 import { BackgroundConnectionService } from '@/business/service/background-connection-service'
 import { connectionConfigService } from '@/business/service/connection-config-service'
@@ -47,6 +48,31 @@ export class StateSyncService {
     this._notificationListeners = this._notificationListeners.filter((existing) => {
       return existing !== listener
     })
+  }
+
+  async interruptSession(params: { hostId?: string; sessionId: string }): Promise<boolean> {
+    const { hostId, sessionId } = params
+    const stateResult = await this._runCommandBySavedConfig({
+      runCommand: (config) => {
+        return this._apiClient.interruptSession({ config, hostId, sessionId })
+      },
+    })
+
+    return stateResult?.success ?? false
+  }
+
+  async refreshSessions(): Promise<SessionSnapshot | undefined> {
+    const stateResult = await this._sendCommandBySavedConfig({
+      sendCommand: (config) => {
+        return this._apiClient.refreshSessions({ config })
+      },
+    })
+
+    if (stateResult?.success !== true) {
+      return undefined
+    }
+
+    return stateResult.data.sessions ?? undefined
   }
 
   async refreshTracker(params: { trackerId: string }): Promise<void> {
@@ -192,15 +218,17 @@ export class StateSyncService {
 
   protected async _sendCommandBySavedConfig(params: {
     sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
-  }): Promise<void> {
+  }): Promise<ApiClientResult<MobileStateResponse> | undefined> {
     const { sendCommand } = params
     const stateResult = await this._runCommandBySavedConfig({ runCommand: sendCommand })
 
     if (stateResult === undefined) {
-      return
+      return undefined
     }
 
     this._dispatchStateResult({ stateResult })
+
+    return stateResult
   }
 
   protected _isNotificationWorthy(

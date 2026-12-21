@@ -15,6 +15,15 @@
   answers before the prompt finishes: the run's `isTriggering` flag and, when
   it fails, its `triggerErrorMessage` arrive on later `usage-snapshot`
   messages, so the app never applies the trigger response to its store.
+- REST session commands (same bearer token, JSON body):
+  `POST /api/session/refresh` (`{}`, the command takes no arguments) forces
+  a fresh read of every session, skipping the desktop's SSH host cache, and
+  answers with the full state once that read finished; `POST
+  /api/session/interrupt` (`{ hostId?, sessionId }`) stops an OpenCode session
+  where it runs (without `hostId`, on the desktop itself) and answers with
+  the full state. Unlike the trigger, both routes wait for the desktop, so
+  the client allows them longer than `constant.apiClient.timeoutMs` (see
+  `sessionInterruptTimeoutMs` and `sessionRefreshTimeoutMs`).
 - WebSocket: `/ws` authenticated with `?token=` on the upgrade (React Native
   WebSocket cannot set headers). On every (re)connection the server
   immediately pushes a full `state` message, so reconnects never show stale

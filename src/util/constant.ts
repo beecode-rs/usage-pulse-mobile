@@ -20,6 +20,8 @@ export const constant = {
     ],
   },
   apiClient: {
+    sessionInterruptTimeoutMs: 25_000,
+    sessionRefreshTimeoutMs: 40_000,
     timeoutMs: 5000,
     trailingSlashRegex: /\/+$/,
     urlSchemeRegex: /^https?:\/\//,
@@ -87,6 +89,10 @@ export const constant = {
     tickIntervalMs: 30_000,
     waveDurationMs: 1_200,
   },
+  sessionRefresh: {
+    spinDegrees: 360,
+    spinDurationMs: 900,
+  },
   sessionStack: {
     collapsedLayerOffsetPx: -6,
     depthOnePaddingPx: 6,
@@ -95,6 +101,9 @@ export const constant = {
     layerOneInsetPx: 6,
     layerTwoInsetPx: 12,
     transitionDurationMs: 150,
+  },
+  sessionStuck: {
+    minInactivityMs: 30 * 60 * 1000,
   },
   themeConfig: {
     defaultMode: ThemeModeMapper.AUTO,

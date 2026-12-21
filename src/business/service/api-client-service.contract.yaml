@@ -115,6 +115,103 @@ methods:
         result:
           error: timeout
           success: false
+  interruptSessionRequestWhenOk:
+    terms:
+      # A local session interrupt posts the sessionId alone as a json body (no
+      # hostId: the desktop stops a session without one on this computer) with
+      # the bearer token to the session interrupt command route and parses the
+      # state response.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            sessionId: ses_1
+        result:
+          body: '{"sessionId":"ses_1"}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            data:
+              sessions: null
+              usage:
+                providers: []
+            success: true
+          url: 'http://192.168.1.10:8787/api/session/interrupt'
+      # A remote session interrupt adds its hostId, so the desktop routes the
+      # stop to that ssh host.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            hostId: host-1
+            sessionId: ses_1
+        result:
+          body: '{"hostId":"host-1","sessionId":"ses_1"}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            data:
+              sessions: null
+              usage:
+                providers: []
+            success: true
+          url: 'http://192.168.1.10:8787/api/session/interrupt'
+  interruptSessionWhenNotSupported:
+    terms:
+      # A desktop too old to know the route answers 404 not-found; the body
+      # fails the state schema and maps to invalid-response, which the caller
+      # reads as "not stopped".
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            sessionId: ses_1
+        result:
+          error: invalid-response
+          success: false
+  refreshSessionsRequestWhenOk:
+    terms:
+      # A session refresh posts an empty json body (the command takes no
+      # arguments: the desktop re-reads every session) with the bearer token to
+      # the session refresh command route and parses the state response.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+        result:
+          body: '{}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            data:
+              sessions: null
+              usage:
+                providers: []
+            success: true
+          url: 'http://192.168.1.10:8787/api/session/refresh'
+  refreshSessionsWhenTimedOut:
+    terms:
+      # The refresh waits for the desktop's fresh read, which skips the ssh
+      # host cache and can take longer than the default timeout: at the 5 s
+      # default the request is still pending, and it only aborts at the longer
+      # session refresh timeout.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+        result:
+          isPendingAtDefaultTimeout: true
+          result:
+            error: timeout
+            success: false
   refreshTrackerRequestWhenOk:
     terms:
       # A tracker refresh posts the trackerId as a json body with the bearer

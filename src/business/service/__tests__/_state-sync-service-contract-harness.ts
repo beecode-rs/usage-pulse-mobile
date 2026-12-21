@@ -19,9 +19,13 @@ import {
 import { StateSyncService } from '@/business/service/state-sync-service'
 import { useAppStateStore } from '@/business/store/app-state-store'
 
+type SavedConfig = { host: string; port: number; token: string }
+
 const commandMocks = vi.hoisted(() => {
   return {
-    config: undefined as { host: string; port: number; token: string } | undefined,
+    config: undefined as SavedConfig | undefined,
+    interruptSessionParams: [] as { hostId?: string; sessionId: string }[],
+    refreshSessionsParams: [] as SavedConfig[],
     refreshTrackerParams: [] as { trackerId: string }[],
     result: {
       data: { sessions: null, usage: { providers: [] } },
@@ -49,6 +53,24 @@ vi.mock('@/business/service/background-connection-service', () => {
 vi.mock('@/business/service/api-client-service', () => {
   return {
     ApiClientService: class {
+      interruptSession(params: { hostId?: string; sessionId: string }): Promise<typeof commandMocks.result> {
+        const { hostId, sessionId } = params
+
+        if (hostId === undefined) {
+          commandMocks.interruptSessionParams.push({ sessionId })
+        } else {
+          commandMocks.interruptSessionParams.push({ hostId, sessionId })
+        }
+
+        return Promise.resolve(commandMocks.result)
+      }
+
+      refreshSessions(params: { config: SavedConfig }): Promise<typeof commandMocks.result> {
+        commandMocks.refreshSessionsParams.push(params.config)
+
+        return Promise.resolve(commandMocks.result)
+      }
+
       refreshTracker(params: { trackerId: string }): Promise<typeof commandMocks.result> {
         commandMocks.refreshTrackerParams.push(params)
 
@@ -125,6 +147,8 @@ const usageWarningMessage: MobileUsageWarningMessage = {
 const resetCommandMocks = (params: { config?: { host: string; port: number; token: string } }): void => {
   const { config } = params
   commandMocks.config = config
+  commandMocks.interruptSessionParams = []
+  commandMocks.refreshSessionsParams = []
   commandMocks.refreshTrackerParams = []
   commandMocks.setTrackerPausedParams = []
   commandMocks.triggerTrackerParams = []
@@ -157,7 +181,68 @@ const resetStore = (): void => {
   })
 }
 
-const savedConfig = { host: '192.168.1.10', port: 8787, token: 'pairing-token' }
+const savedConfig: SavedConfig = { host: '192.168.1.10', port: 8787, token: 'pairing-token' }
+
+const stuckWaitingSession: MobileSessionWaitingMessage['session'] = {
+  cwd: '/repo/usage-pulse',
+  kind: '',
+  name: 'ralph: task-1-todo-skill',
+  provider: SessionProviderMapper.OPENCODE,
+  sessionId: 'ses_d756a814dffeIyptsHzYwcI08H',
+  startedAt: 1_796_221_382_840,
+  status: SessionStatusMapper.WAITING,
+}
+
+const runInterruptScenario = async (params: {
+  commandResult?: ApiClientResult<MobileStateResponse>
+  config?: SavedConfig
+  hostId?: string
+  sessionId: string
+}) => {
+  const { commandResult, config, hostId, sessionId } = params
+  resetCommandMocks({ config })
+
+  if (commandResult !== undefined) {
+    commandMocks.result = commandResult
+  }
+
+  resetStore()
+  const isInterrupted = await new StateSyncService().interruptSession({ hostId, sessionId })
+  const { sessions, usage } = useAppStateStore.getState()
+
+  return {
+    interruptSessionParams: commandMocks.interruptSessionParams,
+    isInterrupted,
+    sessions: sessions ?? null,
+    usage: usage ?? null,
+  }
+}
+
+const runRefreshSessionsScenario = async (params: {
+  commandResult?: ApiClientResult<MobileStateResponse>
+  config?: SavedConfig
+}) => {
+  const { commandResult, config } = params
+  resetCommandMocks({ config })
+  commandMocks.result = commandResult ?? {
+    data: {
+      sessions: { fetchedAt: 333, sessions: [stuckWaitingSession], unreachableHosts: [] },
+      usage: { providers: [] },
+    },
+    success: true,
+  }
+
+  resetStore()
+  const resolvedSnapshot = await new StateSyncService().refreshSessions()
+  const { sessions, usage } = useAppStateStore.getState()
+
+  return {
+    refreshSessionsParams: commandMocks.refreshSessionsParams,
+    resolvedSessions: resolvedSnapshot ?? null,
+    sessions: sessions ?? null,
+    usage: usage ?? null,
+  }
+}
 
 const runTriggerScenario = async (params: {
   commandResult?: ApiClientResult<MobileStateResponse>
@@ -206,6 +291,49 @@ export const stateSyncContractHarness = {
       sessions: sessions ?? null,
       usage: usage ?? null,
     }
+  },
+
+  interruptSessionWhenDispatched: async (params: { sessionId: string }) => {
+    const { sessionId } = params
+
+    return await runInterruptScenario({ config: savedConfig, sessionId })
+  },
+
+  interruptSessionWhenFailed: async (params: { sessionId: string }) => {
+    const { sessionId } = params
+
+    return await runInterruptScenario({
+      commandResult: { error: ApiClientErrorMapper.INVALID_RESPONSE, success: false },
+      config: savedConfig,
+      sessionId,
+    })
+  },
+
+  interruptSessionWhenNoConfig: async (params: { sessionId: string }) => {
+    const { sessionId } = params
+
+    return await runInterruptScenario({ sessionId })
+  },
+
+  interruptSessionWhenRemote: async (params: { hostId: string; sessionId: string }) => {
+    const { hostId, sessionId } = params
+
+    return await runInterruptScenario({ config: savedConfig, hostId, sessionId })
+  },
+
+  refreshSessionsWhenDispatched: async () => {
+    return await runRefreshSessionsScenario({ config: savedConfig })
+  },
+
+  refreshSessionsWhenFailed: async () => {
+    return await runRefreshSessionsScenario({
+      commandResult: { error: ApiClientErrorMapper.TIMEOUT, success: false },
+      config: savedConfig,
+    })
+  },
+
+  refreshSessionsWhenNoConfig: async () => {
+    return await runRefreshSessionsScenario({})
   },
 
   refreshTrackerWhenDispatched: async (params: { trackerId: string }) => {

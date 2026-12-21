@@ -24,7 +24,7 @@ Usage Pulse Mobile is a small Expo (React Native) companion app for [Usage Pulse
 - **Notifications** — fires local alerts when a session finishes, a session starts waiting for your input, or a usage warning occurs.
 - **Sounds** — picks a notification sound per event (session finished, session waiting), from silent to system default to built-in sounds.
 
-Besides mirroring, the app sends a few tracker commands to the desktop: trigger a fresh 5-hour window, refresh now, and pause or resume auto-refresh.
+Besides mirroring, the app sends a few tracker commands to the desktop: trigger a fresh 5-hour window, refresh now, and pause or resume auto-refresh. It can also refresh a session row on demand and stop an OpenCode session that is stuck.
 
 ## Status: Proof of Concept
 
@@ -46,6 +46,7 @@ The titles link to each feature's section in [resource/docs/features.md](resourc
 
 - **Dashboard** — one usage card per tracker plus live session rows, kept current over the VPN connection.
 - **Tracker commands**: trigger a fresh 5-hour window, refresh now, or pause and resume auto-refresh, from each usage card's menu.
+- **Session refresh** - a refresh button on each session row re-reads that session right away; when an OpenCode session is still working or waiting but has had no activity for 30 minutes, it asks first and then stops the session on its host.
 - **Notifications** — local alerts when a session finishes, a session starts waiting for your input, a usage window crosses 85% (high usage) or 95% (limit reached), or a tracker enters an error state.
 - **Sounds** — a notification sound per event (session finished, session waiting), with silent and system-default options.
 - **Connection settings** — host, port, and pairing token, with a one-tap test that reports exactly what is wrong.
@@ -59,6 +60,7 @@ Done:
 
 - [x] Live dashboard mirroring the desktop app (usage cards + session rows)
 - [x] Tracker commands from the usage card menu (trigger, refresh, pause/resume)
+- [x] Session refresh from the session rows (with the offer to stop a stuck OpenCode session)
 - [x] Session-finished, session-waiting, usage-warning, and tracker-error notifications
 - [x] Per-event notification sounds
 - [x] Connection settings with test connection

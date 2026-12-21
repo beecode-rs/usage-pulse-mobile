@@ -11,8 +11,11 @@
 # connection config, send the command through the api client, and apply the
 # returned state the same way; without a config or on a failed command they
 # are no-ops. triggerTracker sends its command the same way but never applies
-# the response (see its terms). The api client and the connection config
-# service are module mocks in the harness.
+# the response (see its terms). The session commands follow the same shape:
+# refreshSessions applies its response and also resolves with the fresh
+# sessions snapshot, interruptSession only reports whether the desktop
+# accepted the stop. The api client and the connection config service are
+# module mocks in the harness.
 subject: stateSyncContractHarness
 module: ./__tests__/_state-sync-service-contract-harness.js
 subjectType: function
@@ -30,6 +33,107 @@ methods:
             - session-waiting
             - usage-warning
           lastHeartbeatAt: 222
+          sessions: null
+          usage: null
+  interruptSessionWhenDispatched:
+    terms:
+      # With a saved connection config, interrupting a local session sends the
+      # sessionId through the api client and resolves true. Unlike a tracker
+      # command, the returned state is NOT applied: it is the state from before
+      # the interrupt, and the caller refreshes the sessions right after.
+      - params:
+          - sessionId: ses_d756a814dffeIyptsHzYwcI08H
+        result:
+          interruptSessionParams:
+            - sessionId: ses_d756a814dffeIyptsHzYwcI08H
+          isInterrupted: true
+          sessions: null
+          usage: null
+  interruptSessionWhenFailed:
+    terms:
+      # A failed request (here a desktop that could not stop the session)
+      # resolves false, so the caller can report that it was not stopped, and
+      # leaves the store untouched.
+      - params:
+          - sessionId: ses_d756a814dffeIyptsHzYwcI08H
+        result:
+          interruptSessionParams:
+            - sessionId: ses_d756a814dffeIyptsHzYwcI08H
+          isInterrupted: false
+          sessions: null
+          usage: null
+  interruptSessionWhenNoConfig:
+    terms:
+      # Without a saved config the command never reaches the api client and
+      # resolves false.
+      - params:
+          - sessionId: ses_d756a814dffeIyptsHzYwcI08H
+        result:
+          interruptSessionParams: []
+          isInterrupted: false
+          sessions: null
+          usage: null
+  interruptSessionWhenRemote:
+    terms:
+      # A remote session is interrupted with its hostId, so the desktop stops
+      # it on that ssh host.
+      - params:
+          - hostId: host-1
+            sessionId: ses_d756a814dffeIyptsHzYwcI08H
+        result:
+          interruptSessionParams:
+            - hostId: host-1
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+          isInterrupted: true
+          sessions: null
+          usage: null
+  refreshSessionsWhenDispatched:
+    terms:
+      # With a saved connection config, a session refresh sends the command
+      # with that config, applies the returned state to the store exactly like
+      # a tracker refresh, and resolves with the fresh sessions snapshot, so
+      # the caller can inspect the session it refreshed.
+      - params: []
+        result:
+          refreshSessionsParams:
+            - host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+          resolvedSessions: &freshSessionsSnapshot
+            fetchedAt: 333
+            sessions:
+              - cwd: /repo/usage-pulse
+                kind: ''
+                name: 'ralph: task-1-todo-skill'
+                provider: opencode
+                sessionId: ses_d756a814dffeIyptsHzYwcI08H
+                startedAt: 1796221382840
+                status: waiting
+            unreachableHosts: []
+          sessions: *freshSessionsSnapshot
+          usage:
+            providers: []
+  refreshSessionsWhenFailed:
+    terms:
+      # A failed request (here the phone giving up before a slow ssh read
+      # finished) resolves undefined and leaves the store untouched: the
+      # desktop still pushes the fresh snapshot over the ws when its read ends.
+      - params: []
+        result:
+          refreshSessionsParams:
+            - host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+          resolvedSessions: null
+          sessions: null
+          usage: null
+  refreshSessionsWhenNoConfig:
+    terms:
+      # Without a saved config the command never reaches the api client.
+      - params: []
+        result:
+          refreshSessionsParams: []
+          resolvedSessions: null
           sessions: null
           usage: null
   refreshTrackerWhenDispatched:

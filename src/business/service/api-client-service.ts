@@ -20,6 +20,34 @@ export class ApiClientService {
     return this._requestParsedByPath({ config, path: '/api/state', schema: mobileStateResponseSchema })
   }
 
+  async interruptSession(params: {
+    config: ConnectionConfig
+    hostId?: string
+    sessionId: string
+  }): Promise<ApiClientResult<MobileStateResponse>> {
+    const { config, hostId, sessionId } = params
+
+    return this._requestParsedByPath({
+      body: { hostId, sessionId },
+      config,
+      path: '/api/session/interrupt',
+      schema: mobileStateResponseSchema,
+      timeoutMs: constant.apiClient.sessionInterruptTimeoutMs,
+    })
+  }
+
+  async refreshSessions(params: { config: ConnectionConfig }): Promise<ApiClientResult<MobileStateResponse>> {
+    const { config } = params
+
+    return this._requestParsedByPath({
+      body: {},
+      config,
+      path: '/api/session/refresh',
+      schema: mobileStateResponseSchema,
+      timeoutMs: constant.apiClient.sessionRefreshTimeoutMs,
+    })
+  }
+
   async refreshTracker(params: {
     config: ConnectionConfig
     trackerId: string
@@ -96,13 +124,14 @@ export class ApiClientService {
     config: ConnectionConfig
     path: string
     schema: z.ZodType<T>
+    timeoutMs?: number
   }): Promise<ApiClientResult<T>> {
-    const { body, config, path, schema } = params
+    const { body, config, path, schema, timeoutMs = constant.apiClient.timeoutMs } = params
     const baseUrl = this.resolveApiBaseUrl({ host: config.host, port: config.port })
     const abortController = new AbortController()
     const abortTimeout = setTimeout(() => {
       abortController.abort()
-    }, constant.apiClient.timeoutMs)
+    }, timeoutMs)
 
     try {
       const response = await fetch(`${baseUrl}${path}`, {

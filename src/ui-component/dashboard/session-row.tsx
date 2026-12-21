@@ -8,6 +8,7 @@ import { type ThemePalette } from '@/business/model/theme-model'
 import { SessionFinishedPulse } from '@/ui-component/dashboard/session-finished-pulse'
 import { SessionOriginIcon } from '@/ui-component/dashboard/session-origin-icon'
 import { SessionProviderBadge } from '@/ui-component/dashboard/session-provider-badge'
+import { SessionRefreshButton } from '@/ui-component/dashboard/session-refresh-button'
 import { SessionStack } from '@/ui-component/dashboard/session-stack'
 import { SessionStatusDot } from '@/ui-component/dashboard/session-status-dot'
 import { SessionSubagentsSection } from '@/ui-component/dashboard/session-subagents-section'
@@ -35,12 +36,14 @@ const resolveStatusText = (status: SessionStatusMapper): string => {
 
 export const SessionRow = (props: {
   finishedAtMs?: number
+  isRefreshing: boolean
   isSubagentsExpanded: boolean
+  onRefresh: () => void
   onToggleSubagents: () => void
   pulseMs: number
   session: SessionInfo
 }): ReactElement => {
-  const { finishedAtMs, isSubagentsExpanded, onToggleSubagents, pulseMs, session } = props
+  const { finishedAtMs, isRefreshing, isSubagentsExpanded, onRefresh, onToggleSubagents, pulseMs, session } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
   const subagents = session.subagents ?? []
@@ -126,6 +129,11 @@ export const SessionRow = (props: {
               </View>
             )}
           </View>
+          <SessionRefreshButton
+            isRefreshing={isRefreshing}
+            label={`Refresh ${sessionPresentationUtil.resolveSessionTitleLabel({ session })}`}
+            onPress={onRefresh}
+          />
         </View>
         <View style={styles.metaRow}>
           <SessionProviderBadge provider={session.provider} />

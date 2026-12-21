@@ -9,12 +9,83 @@
 # title (name, else transcript aiTitle, else the cwd basename, else a
 # placeholder), the title parts split for row rendering, the flat title label
 # for plain-text surfaces like notifications, the elapsed-time activity label
-# built on timeUntilUtil, status colors, and the model label with its
-# -YYYYMMDD date suffix stripped.
+# built on timeUntilUtil, status colors, the model label with its
+# -YYYYMMDD date suffix stripped, finding a session again in a fresh snapshot
+# by its key, and the label of the host a session runs on.
 subject: sessionPresentationUtil
 module: ./session-presentation-util.js
 subjectType: function
 methods:
+  findSessionByKey:
+    terms:
+      # Zero: an empty snapshot has no match.
+      - params:
+          - session: &clickedRemote
+              cwd: /a
+              hostId: host-1
+              hostLabel: box
+              kind: ''
+              name: remote
+              provider: opencode
+              sessionId: ses_1
+              startedAt: 1000
+              status: waiting
+            sessions: []
+        result: !undefined
+      # One: the session comes back by its key (host, provider, session id and
+      # pid together), whatever its fresh status is.
+      - params:
+          - session: *clickedRemote
+            sessions:
+              - cwd: /b
+                kind: interactive
+                name: other
+                pid: 202
+                provider: claude-code
+                sessionId: sid-2
+                startedAt: 2000
+                status: idle
+              - &refreshedRemote
+                cwd: /a
+                hostId: host-1
+                hostLabel: box
+                kind: ''
+                name: remote
+                provider: opencode
+                sessionId: ses_1
+                startedAt: 1000
+                status: idle
+        result: *refreshedRemote
+      # Oops: the same session id on another host is a different session, so a
+      # local twin never matches the clicked remote one.
+      - params:
+          - session: *clickedRemote
+            sessions:
+              - cwd: /a
+                kind: ''
+                name: remote
+                provider: opencode
+                sessionId: ses_1
+                startedAt: 1000
+                status: waiting
+        result: !undefined
+  resolveHostLabel:
+    terms:
+      # Zero: a local session has no host label and reads as this computer.
+      - params:
+          - session:
+              cwd: /a
+              kind: ''
+              name: local
+              provider: opencode
+              sessionId: ses_1
+              startedAt: 1000
+              status: busy
+        result: this computer
+      # One: a remote session reads as its ssh host label.
+      - params:
+          - session: *clickedRemote
+        result: box
   resolveLastActivityLabel:
     terms:
       # A transcript without a last activity timestamp shows nothing.

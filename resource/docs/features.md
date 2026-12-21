@@ -28,6 +28,26 @@ so the command works even though it takes longer than the app's five second
 request timeout. An older desktop without the trigger route ignores the
 command.
 
+Each session row carries a refresh button (the circular arrow at the right of
+the row), the same button the desktop has on each session block. It asks the
+desktop to re-read the sessions right away, skipping its SSH host cache, so
+the row updates without waiting for the next automatic poll; the arrow spins
+until the desktop answers. When the fresh read still shows an OpenCode session
+as working or waiting but it has had no activity for 30 minutes, the app asks
+before it stops the session on its host: **Stop session** interrupts it
+through OpenCode (its current step is cancelled and a pending question is
+dismissed) and then reads the sessions once more. This is the way out for a
+session whose client went away, for example one left waiting on a question
+nobody can answer. Claude Code sessions refresh only: there is no way to
+interrupt them.
+
+Both session commands wait for the desktop to finish, so the app gives them
+longer than its usual five second request timeout (25 seconds for a stop, 40
+for a refresh), because reaching an SSH host can take that long. If the phone
+gives up anyway, the arrow stops spinning and nothing is offered, and the
+desktop still pushes the fresh list over the WebSocket. An older desktop
+without the routes ignores the commands.
+
 ## Notifications
 
 <img src="../screenshots/notification-session-finished.png" height="480" alt="Local notification shown when a session finishes" />

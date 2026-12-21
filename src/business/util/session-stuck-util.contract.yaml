@@ -1,0 +1,299 @@
+# Contract for SessionStuckUtil, the phone's mirror of the desktop's
+# SessionStuckService: the decision behind the per-session refresh button.
+# After a fresh read, is a session that still shows as working or waiting
+# "stuck" (no activity for a long time), so that the app may offer to stop it
+# on its host?
+#
+# resolveInactivityMs measures the time since the session's last recorded
+# activity (transcript.lastActivityAt) and clamps a last activity in the future
+# (clock skew between the host and the phone) to 0. A session without a
+# recorded last activity resolves to undefined: the app cannot tell, so it never
+# guesses.
+#
+# resolveStuckSession returns the session itself when all of this holds: it is
+# an OpenCode session (the only provider the desktop can interrupt), its status
+# is busy or waiting, and its inactivity reached
+# constant.sessionStuck.minInactivityMs (1800000 ms, 30 minutes), the same
+# threshold as on the desktop. Anything else resolves to undefined: a missing
+# session (the fresh read no longer lists it), an idle session, a Claude Code
+# session, a session without activity data, or a session that was active a
+# moment ago. The threshold itself counts as stuck; one millisecond below it
+# does not.
+#
+# resolveStopPromptMessage builds the confirmation sentence from the same
+# inputs: the session title, where it runs (the ssh host, or this computer for
+# a local session), the status it still shows and how long it has been quiet.
+subject: SessionStuckUtil
+module: ./session-stuck-util.js
+subjectType: class
+constructor:
+  # A fresh instance carries no own fields, so it serializes as an empty object.
+  terms:
+    - params: []
+      result: {}
+methods:
+  resolveInactivityMs:
+    terms:
+      # One: the last activity two hours ago reads as a two hour inactivity.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session:
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: 'ralph: task-1-todo-skill'
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: waiting
+              transcript: &quietTranscript
+                aiTitle: ''
+                cacheCreationTokens: 0
+                cacheReadTokens: 78387341
+                gitBranch: ''
+                inputTokens: 4454068
+                lastActivityAt: 1797624508767
+                lastPrompt: ''
+                model: qwen4-35b-a3b:typescript-clean-code
+                outputTokens: 213594
+                thinkingTokens: 0
+                userTurnsCount: 0
+                version: ''
+        result: 7200000
+      # Zero: a session without transcript data has no recorded activity.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session: &freshSession
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: fresh session
+              provider: opencode
+              sessionId: ses_fresh0000000000000000000
+              startedAt: 1797631708000
+              status: busy
+        result: !undefined
+      # A transcript without a last activity time reads the same way.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session:
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: fresh session
+              provider: opencode
+              sessionId: ses_fresh0000000000000000000
+              startedAt: 1797631708000
+              status: busy
+              transcript:
+                aiTitle: ''
+                cacheCreationTokens: 0
+                cacheReadTokens: 0
+                gitBranch: ''
+                inputTokens: 0
+                lastPrompt: ''
+                model: glm-5.3
+                outputTokens: 0
+                thinkingTokens: 0
+                userTurnsCount: 0
+                version: ''
+        result: !undefined
+      # Oops: a last activity in the future (the host clock runs ahead) clamps
+      # to zero instead of a negative inactivity.
+      - constructorParams: []
+        params:
+          - nowMs: 1797624508767
+            session:
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: 'ralph: task-1-todo-skill'
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: waiting
+              transcript:
+                aiTitle: ''
+                cacheCreationTokens: 0
+                cacheReadTokens: 78387341
+                gitBranch: ''
+                inputTokens: 4454068
+                lastActivityAt: 1797631708767
+                lastPrompt: ''
+                model: qwen4-35b-a3b:typescript-clean-code
+                outputTokens: 213594
+                thinkingTokens: 0
+                userTurnsCount: 0
+                version: ''
+        result: 0
+  resolveStuckSession:
+    terms:
+      # Zero: the fresh read no longer lists the session, so nothing is stuck.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session: !undefined
+        result: !undefined
+      # One: an OpenCode session waiting on an unanswered question for two
+      # hours is stuck and comes back as the session to offer stopping.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session: &clickedWaiting
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: 'ralph: task-1-todo-skill'
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: waiting
+              transcript: *quietTranscript
+        result: *clickedWaiting
+      # Many: a working remote session silent for a day and a half counts the
+      # same way, whatever its host.
+      - constructorParams: []
+        params:
+          - nowMs: 1797757200000
+            session:
+              cwd: /repo/usage-pulse
+              hostId: host-1
+              hostLabel: ssh://box
+              kind: ''
+              name: 'ralph: task-1-todo-skill'
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: busy
+              transcript: *quietTranscript
+        result:
+          cwd: /repo/usage-pulse
+          hostId: host-1
+          hostLabel: ssh://box
+          kind: ''
+          name: 'ralph: task-1-todo-skill'
+          provider: opencode
+          sessionId: ses_d756a814dffeIyptsHzYwcI08H
+          startedAt: 1797621382840
+          status: busy
+          transcript: *quietTranscript
+      # A session that was active ten minutes ago is not stuck.
+      - constructorParams: []
+        params:
+          - nowMs: 1797625108767
+            session: *clickedWaiting
+        result: !undefined
+      # The boundary: exactly constant.sessionStuck.minInactivityMs without
+      # activity counts as stuck.
+      - constructorParams: []
+        params:
+          - nowMs: 1797626308767
+            session: *clickedWaiting
+        result: *clickedWaiting
+      # One millisecond below the boundary does not.
+      - constructorParams: []
+        params:
+          - nowMs: 1797626308766
+            session: *clickedWaiting
+        result: !undefined
+      # Oops: an idle session is never offered, however long it has been quiet.
+      - constructorParams: []
+        params:
+          - nowMs: 1797757200000
+            session:
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: 'ralph: task-1-todo-skill'
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: idle
+              transcript: *quietTranscript
+        result: !undefined
+      # Oops: a Claude Code session cannot be stopped through OpenCode, so a
+      # long quiet one is not offered either.
+      - constructorParams: []
+        params:
+          - nowMs: 1797757200000
+            session:
+              cwd: /repo/usage-pulse
+              kind: interactive
+              name: long quiet claude session
+              pid: 4242
+              provider: claude-code
+              sessionId: cc-long-quiet
+              startedAt: 1797621382840
+              status: waiting
+              transcript:
+                aiTitle: ''
+                cacheCreationTokens: 0
+                cacheReadTokens: 0
+                gitBranch: main
+                inputTokens: 10
+                lastActivityAt: 1797624508767
+                lastPrompt: what is your name
+                model: claude-opus-4-6
+                outputTokens: 5
+                thinkingTokens: 0
+                userTurnsCount: 1
+                version: 3.0.0
+        result: !undefined
+      # Oops: an active session with no recorded activity is not guessed to be
+      # stuck.
+      - constructorParams: []
+        params:
+          - nowMs: 1797757200000
+            session: *freshSession
+        result: !undefined
+  resolveStopPromptMessage:
+    terms:
+      # A local waiting session: this computer as the place, the status spelled
+      # out, and the quiet time in the app's duration format.
+      - constructorParams: []
+        params:
+          - nowMs: 1797631708767
+            session:
+              cwd: /repo/usage-pulse
+              kind: ''
+              name: Clean TUI clipboard plan
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: waiting
+              transcript: *quietTranscript
+        result: >-
+          Clean TUI clipboard plan on this computer still shows waiting for
+          input but has had no activity for 2h 0m. Stop it where it runs?
+          OpenCode interrupts the session: its current step is cancelled and a
+          pending question is dismissed.
+      # A remote working session names its ssh host and rolls a day and a half
+      # of quiet into days and hours.
+      - constructorParams: []
+        params:
+          - nowMs: 1000129600000
+            session:
+              cwd: /repo/usage-pulse
+              hostId: host-1
+              hostLabel: ssh://box
+              kind: ''
+              name: Clean TUI clipboard plan
+              provider: opencode
+              sessionId: ses_d756a814dffeIyptsHzYwcI08H
+              startedAt: 1797621382840
+              status: busy
+              transcript:
+                aiTitle: ''
+                cacheCreationTokens: 0
+                cacheReadTokens: 78387341
+                gitBranch: ''
+                inputTokens: 4454068
+                lastActivityAt: 1000000000000
+                lastPrompt: ''
+                model: qwen4-35b-a3b:typescript-clean-code
+                outputTokens: 213594
+                thinkingTokens: 0
+                userTurnsCount: 0
+                version: ''
+        result: >-
+          Clean TUI clipboard plan on ssh://box still shows working but has had
+          no activity for 1d 12h. Stop it where it runs? OpenCode interrupts
+          the session: its current step is cancelled and a pending question is
+          dismissed.

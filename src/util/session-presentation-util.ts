@@ -15,6 +15,23 @@ export type SessionSummaryCounts = {
 }
 
 export const sessionPresentationUtil = {
+  findSessionByKey: (params: { session: SessionInfo; sessions: SessionInfo[] }): SessionInfo | undefined => {
+    const { session, sessions } = params
+    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
+
+    return sessions.find((candidate) => {
+      return sessionPresentationUtil.resolveSessionKey({ session: candidate }) === sessionKey
+    })
+  },
+
+  resolveHostLabel: (params: { session: SessionInfo }): string => {
+    const { session } = params
+    if (session.hostLabel === undefined) {
+      return 'this computer'
+    }
+    return session.hostLabel
+  },
+
   resolveLastActivityLabel: (params: { lastActivityAt?: number; nowMs: number }): string => {
     const { lastActivityAt, nowMs } = params
     if (lastActivityAt === undefined) {

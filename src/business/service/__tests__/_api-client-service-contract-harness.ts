@@ -33,6 +33,36 @@ const recordCommandRequest = async (params: {
   }
 }
 
+const PENDING_RESULT = 'pending'
+
+const recordRefreshSessionsTimeout = async (params: {
+  config: ConnectionConfig
+  timeoutMs: number
+}): Promise<{ isPendingAtDefaultTimeout: boolean; result: ApiClientResult<MobileStateResponse> }> => {
+  const { config, timeoutMs } = params
+  vi.useFakeTimers()
+  fetchMock.mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(new DOMException('The operation was aborted.', 'AbortError'))
+      })
+    })
+  })
+
+  try {
+    const resultPromise = new ApiClientService().refreshSessions({ config })
+    await vi.advanceTimersByTimeAsync(constant.apiClient.timeoutMs)
+    const isPendingAtDefaultTimeout =
+      (await Promise.race([resultPromise, Promise.resolve(PENDING_RESULT)])) === PENDING_RESULT
+
+    await vi.advanceTimersByTimeAsync(timeoutMs - constant.apiClient.timeoutMs)
+
+    return { isPendingAtDefaultTimeout, result: await resultPromise }
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 export const apiClientServiceContractHarness = {
   fetchHealthWhenInvalidResponse: async (params: { config: ConnectionConfig }) => {
     const { config } = params
@@ -77,6 +107,43 @@ export const apiClientServiceContractHarness = {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'))
 
     return await new ApiClientService().fetchHealth({ config })
+  },
+
+  interruptSessionRequestWhenOk: async (params: { config: ConnectionConfig; hostId?: string; sessionId: string }) => {
+    const { config, hostId, sessionId } = params
+
+    return await recordCommandRequest({
+      config,
+      sendCommand: (commandConfig) => {
+        return new ApiClientService().interruptSession({ config: commandConfig, hostId, sessionId })
+      },
+    })
+  },
+
+  interruptSessionWhenNotSupported: async (params: { config: ConnectionConfig; sessionId: string }) => {
+    const { config, sessionId } = params
+    fetchMock.mockImplementation(() => {
+      return Promise.resolve(new Response(JSON.stringify({ error: 'not found' }), { status: 404 }))
+    })
+
+    return await new ApiClientService().interruptSession({ config, sessionId })
+  },
+
+  refreshSessionsRequestWhenOk: async (params: { config: ConnectionConfig }) => {
+    const { config } = params
+
+    return await recordCommandRequest({
+      config,
+      sendCommand: (commandConfig) => {
+        return new ApiClientService().refreshSessions({ config: commandConfig })
+      },
+    })
+  },
+
+  refreshSessionsWhenTimedOut: async (params: { config: ConnectionConfig }) => {
+    const { config } = params
+
+    return await recordRefreshSessionsTimeout({ config, timeoutMs: constant.apiClient.sessionRefreshTimeoutMs })
   },
 
   refreshTrackerRequestWhenOk: async (params: { config: ConnectionConfig; trackerId: string }) => {

@@ -79,20 +79,6 @@ methods:
         result:
           error: invalid-response
           success: false
-  fetchStateWhenOk:
-    terms:
-      # A 200 state body parses; sessions is null before the first sessions poll.
-      - params:
-          - config:
-              host: 192.168.1.10
-              port: 8787
-              token: pairing-token
-        result:
-          data:
-            sessions: null
-            usage:
-              providers: []
-          success: true
   fetchWhenNetworkError:
     terms:
       # A rejected fetch maps to network.

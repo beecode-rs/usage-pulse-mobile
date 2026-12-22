@@ -43,4 +43,11 @@ export const usageMeterUtil = {
 
     return 100 - remainingPercent
   },
+
+  resolveRefreshBarTickMs(params: { refreshIntervalMs?: number }): number {
+    const { refreshIntervalMs } = params
+    const stepMs = ((refreshIntervalMs ?? 0) * constant.usageTrackerCard.refreshProgressBarStepPercent) / 100
+
+    return Math.max(stepMs, constant.usageTrackerCard.refreshProgressBarMinTickMs)
+  },
 }

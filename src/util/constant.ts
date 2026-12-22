@@ -135,10 +135,13 @@ export const constant = {
     borderRadiusPx: 12,
     borderWidthPx: 1,
     refreshProgressBarHeightPx: 2,
+    refreshProgressBarMinTickMs: 1000,
+    refreshProgressBarStepPercent: 1,
   },
   wsClient: {
     maxReconnectDelayMs: 30000,
     reconnectBaseDelayMs: 1000,
+    resumeStaleAfterMs: 35_000,
     watchdogTimeoutMs: 75000,
   },
   zaiPeak: {

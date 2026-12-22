@@ -2,11 +2,13 @@
 # app state store. The pure reducer resolveNextState maps each message type to
 # the next state: a state message replaces both usage and sessions (a null
 # sessions payload clears the section to undefined), usage-snapshot and
-# sessions-snapshot replace only their own section, a heartbeat records
-# lastHeartbeatAt, and session-finished, session-waiting, and usage-warning
-# leave the state unchanged because they exist for notification listeners.
-# dispatchMessage applies the reducer to the store and forwards only the three
-# notification worthy message types to registered listeners.
+# sessions-snapshot replace only their own section, and heartbeat,
+# session-finished, session-waiting, and usage-warning leave the state
+# unchanged. A section equal to the current one keeps its reference (sessions
+# ignore the snapshot's top level fetchedAt, usage compares it too), and when
+# no section changed the same state reference is returned. dispatchMessage
+# writes to the store only when the reference changed and forwards only the
+# three notification worthy message types to registered listeners.
 # The tracker commands (refreshTracker, setTrackerPaused) load the saved
 # connection config, send the command through the api client, and apply the
 # returned state the same way; without a config or on a failed command they
@@ -22,9 +24,8 @@ subjectType: function
 methods:
   dispatchAppliesToStoreAndForwardsNotifications:
     terms:
-      # After a store reset, a heartbeat reaches the store while only
-      # session-finished, session-waiting, and usage-warning reach the
-      # notification listener.
+      # A heartbeat and the three notification messages never write to the
+      # store, while the three notification messages still reach the listener.
       - params: []
         result:
           connectionStatus: IDLE
@@ -32,9 +33,31 @@ methods:
             - session-finished
             - session-waiting
             - usage-warning
-          lastHeartbeatAt: 222
           sessions: null
+          storeWriteCount: 0
           usage: null
+  dispatchRepeatedMessages:
+    terms:
+      # Only the first of three equivalent messages writes to the store.
+      - params:
+          - messages:
+              - &firstState
+                sessions:
+                  fetchedAt: 111
+                  sessions: []
+                  unreachableHosts: []
+                type: state
+                usage:
+                  providers: []
+              - *firstState
+              - sessions:
+                  fetchedAt: 222
+                  sessions: []
+                  unreachableHosts: []
+                type: sessions-snapshot
+        result:
+          writes:
+            - 'sessions:true usage:true'
   interruptSessionWhenDispatched:
     terms:
       # With a saved connection config, interrupting a local session sends the
@@ -136,6 +159,44 @@ methods:
           resolvedSessions: null
           sessions: null
           usage: null
+  refreshStateWhenFailed:
+    terms:
+      # The socket looks fresh but the HTTP refresh fails, so the socket is
+      # reconnected to get the state.
+      - params: []
+        result:
+          connectCount: 1
+          healthRequestCount: 1
+          refreshRequestCount: 1
+          sessionsFetchedAt: null
+  refreshStateWhenFresh:
+    terms:
+      # A fresh socket is left alone: one HTTP refresh applies the state.
+      - params: []
+        result:
+          connectCount: 0
+          healthRequestCount: 1
+          refreshRequestCount: 1
+          sessionsFetchedAt: 333
+  refreshStateWhenNotFresh:
+    terms:
+      # Without a fresh socket there is no HTTP refresh, only a reconnect.
+      - params: []
+        result:
+          connectCount: 1
+          healthRequestCount: 0
+          refreshRequestCount: 0
+          sessionsFetchedAt: null
+  syncConnectsWithoutHttpRequest:
+    terms:
+      # The desktop sends the full state on every ws connect, so sync only
+      # connects: no request and nothing applied before the first message.
+      - params: []
+        result:
+          connectedUrls:
+            - 'ws://192.168.1.10:8787/ws'
+          refreshRequestCount: 0
+          usage: null
   refreshTrackerWhenDispatched:
     terms:
       # With a saved connection config, a tracker refresh sends the command
@@ -201,7 +262,6 @@ methods:
                         usedPercent: 42
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -210,7 +270,6 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 222
             sessions:
@@ -240,7 +299,6 @@ methods:
                 providers: []
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -253,7 +311,6 @@ methods:
                     trackerName: Tracker z
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions: !undefined
           usage:
             providers: []
@@ -272,7 +329,6 @@ methods:
                         usedPercent: 64
             state:
               connectionStatus: CONNECTING
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -281,7 +337,6 @@ methods:
                 providers: []
         result:
           connectionStatus: CONNECTING
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 111
             sessions: []
@@ -308,7 +363,6 @@ methods:
               type: sessions-snapshot
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -317,7 +371,6 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 333
             sessions: []
@@ -327,14 +380,13 @@ methods:
                 hostLabel: office-desktop
           usage:
             providers: []
-      # A heartbeat message records its timestamp.
+      # A heartbeat message leaves the state unchanged.
       - params:
           - message:
               at: 222
               type: heartbeat
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -343,7 +395,6 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 222
           sessions:
             fetchedAt: 111
             sessions: []
@@ -364,7 +415,6 @@ methods:
               type: session-finished
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -373,7 +423,6 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 111
             sessions: []
@@ -394,7 +443,6 @@ methods:
               type: session-waiting
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -403,7 +451,6 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 111
             sessions: []
@@ -422,7 +469,6 @@ methods:
                 windowLabel: 5h
             state:
               connectionStatus: OPEN
-              lastHeartbeatAt: 111
               sessions:
                 fetchedAt: 111
                 sessions: []
@@ -431,13 +477,276 @@ methods:
                 providers: []
         result:
           connectionStatus: OPEN
-          lastHeartbeatAt: 111
           sessions:
             fetchedAt: 111
             sessions: []
             unreachableHosts: []
           usage:
             providers: []
+  resolveNextStateReferences:
+    terms:
+      # A heartbeat returns the same state reference.
+      - params:
+          - message:
+              at: 222
+              type: heartbeat
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: true
+          isSameUsage: true
+      # A sessions snapshot differing only in fetchedAt keeps the reference.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 222
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              type: sessions-snapshot
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: true
+          isSameUsage: true
+      # An explicitly undefined key equals a missing one.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 222
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                    pid: !undefined
+                unreachableHosts: []
+              type: sessions-snapshot
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: true
+          isSameUsage: true
+      # A changed session replaces the sessions snapshot only.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 222
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: idle
+                unreachableHosts: []
+              type: sessions-snapshot
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: false
+          isSameState: false
+          isSameUsage: true
+      # A state message differing only in sessions fetchedAt changes nothing.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 222
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              type: state
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: true
+          isSameUsage: true
+      # Usage differing only in fetchedAt does replace usage.
+      - params:
+          - message:
+              sessions:
+                fetchedAt: 222
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              type: state
+              usage:
+                providers:
+                  - fetchedAt: 222
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: false
+          isSameUsage: false
+      # An equal usage snapshot changes nothing.
+      - params:
+          - message:
+              type: usage-snapshot
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+            state:
+              connectionStatus: OPEN
+              sessions:
+                fetchedAt: 111
+                sessions:
+                  - cwd: /tmp/project
+                    kind: claude-code
+                    name: builder
+                    sessionId: session-7
+                    startedAt: 111
+                    status: busy
+                unreachableHosts: []
+              usage:
+                providers:
+                  - fetchedAt: 111
+                    providerId: zai
+                    status: OK
+                    trackerId: tracker-z
+                    trackerName: Tracker z
+        result:
+          isSameSessions: true
+          isSameState: true
+          isSameUsage: true
   setTrackerPausedWhenDispatched:
     terms:
       # Pausing or resuming a tracker sends the flag with the trackerId
@@ -492,3 +801,152 @@ methods:
         result:
           triggerTrackerParams: []
           usage: null
+  backgroundHoldsStateAndNotifiesAtOnce:
+    terms:
+      # In the background nothing is written to the store while the
+      # notification is forwarded at once. Resume applies only the latest held
+      # state, in one write, and runs the reconnect check once.
+      - params:
+          - messages:
+              - sessions:
+                  fetchedAt: 111
+                  sessions: []
+                  unreachableHosts: []
+                type: sessions-snapshot
+              - sessions:
+                  fetchedAt: 222
+                  sessions: []
+                  unreachableHosts:
+                    - hostId: host-1
+                      hostLabel: box
+                type: sessions-snapshot
+        result:
+          forwardedWhileInBackground:
+            - session-finished
+          reconnectCheckCount: 1
+          sessionsFetchedAt: 222
+          writeCount: 1
+          writeCountInBackground: 0
+  resumeWithoutChange:
+    terms:
+      # The background messages repeat the stored state, so resume writes nothing.
+      - params:
+          - messages:
+              - sessions:
+                  fetchedAt: 111
+                  sessions: []
+                  unreachableHosts: []
+                type: sessions-snapshot
+        result:
+          writeCount: 0
+  resumeWithCurrentStatus:
+    terms:
+      # Status changes and HTTP results in the background are held; resume
+      # writes once, with the status the socket has at that moment.
+      - params: []
+        result:
+          statuses:
+            - CONNECTING
+          writeCountInBackground: 0
+  # The laptop just slept: the socket still counts as fresh but the health
+  # probe fails, so no refresh request is sent and the service resyncs.
+  refreshStateWhenUnreachable:
+    terms:
+      - params: []
+        result:
+          connectCount: 1
+          healthRequestCount: 1
+          refreshRequestCount: 0
+          sessionsFetchedAt: null
+  # A disconnect during the slow refresh wins over the fallback sync, and a
+  # server switch leaves only its own connect.
+  refreshStateInterrupted:
+    terms:
+      - params:
+          - interruption: disconnect
+        result:
+          connectCount: 0
+      - params:
+          - interruption: server-switch
+        result:
+          connectCount: 1
+  # Finish times are stamped with the arrival time while the state is held and
+  # flushed on resume, however long the app stayed in the background.
+  finishTimesInBackground:
+    terms:
+      - params:
+          - statuses:
+              - busy
+              - idle
+        result:
+          finishedAtBySessionId:
+            session-7: 2000
+          heldFinishedAt: {}
+      - params:
+          - statuses:
+              - idle
+              - busy
+              - idle
+        result:
+          finishedAtBySessionId:
+            session-7: 3000
+          heldFinishedAt: {}
+      - params:
+          - statuses:
+              - idle
+              - idle
+        result:
+          finishedAtBySessionId: {}
+          heldFinishedAt: {}
+  # An error snapshot or a missing sessions payload neither changes the finish
+  # times nor replaces the comparison baseline.
+  finishTimesAfterErrorSnapshot:
+    terms:
+      - params:
+          - errorMessage: poll failed
+        result:
+          finishedAtBySessionId:
+            session-7: 2000
+          isKeptOnError: true
+  responseAfterInterruption:
+    terms:
+      - params:
+          - interruption: none
+        result:
+          resolvedSessions:
+            fetchedAt: 333
+            sessions: []
+            unreachableHosts: []
+          sessionsFetchedAt: 333
+      - params:
+          - interruption: server-switch
+        result:
+          resolvedSessions: null
+          sessionsFetchedAt: null
+      - params:
+          - interruption: disconnect
+        result:
+          resolvedSessions: null
+          sessionsFetchedAt: null
+  # A disconnect during the awaits of a sync wins and leaves no foreground
+  # service behind; a newer sync makes the only connect and keeps it running.
+  syncInterrupted:
+    terms:
+      - params:
+          - interruption: disconnect
+            pendingStep: config
+        result:
+          connectCount: 0
+          isForegroundRunning: false
+      - params:
+          - interruption: disconnect
+            pendingStep: background-start
+        result:
+          connectCount: 0
+          isForegroundRunning: false
+      - params:
+          - interruption: server-switch
+            pendingStep: background-start
+        result:
+          connectCount: 1
+          isForegroundRunning: true

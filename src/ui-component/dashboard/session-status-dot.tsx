@@ -16,10 +16,14 @@ import { useTheme } from '@/business/hook/use-theme'
 import { constant } from '@/util/constant'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
 
-const isPulseAnimationActive = (params: { isPulsing?: boolean; isReducedMotion: boolean }): boolean => {
-  const { isPulsing, isReducedMotion } = params
+const isPulseAnimationActive = (params: {
+  isActive: boolean
+  isPulsing?: boolean
+  isReducedMotion: boolean
+}): boolean => {
+  const { isActive, isPulsing, isReducedMotion } = params
 
-  if (!isPulsing) {
+  if (!isActive || !isPulsing) {
     return false
   }
 
@@ -31,16 +35,17 @@ const isPulseAnimationActive = (params: { isPulsing?: boolean; isReducedMotion: 
 }
 
 export const SessionStatusDot = (props: {
+  isActive: boolean
   isFinished?: boolean
   isPulsing?: boolean
   isTopAligned?: boolean
   status: SessionStatusMapper
 }): ReactElement => {
-  const { isFinished, isPulsing, isTopAligned, status } = props
+  const { isActive, isFinished, isPulsing, isTopAligned, status } = props
   const theme = useTheme()
   const isReducedMotion = useReducedMotion()
   const opacity = useSharedValue(1)
-  const isAnimationActive = isPulseAnimationActive({ isPulsing, isReducedMotion })
+  const isAnimationActive = isPulseAnimationActive({ isActive, isPulsing, isReducedMotion })
 
   useEffect(() => {
     if (!isAnimationActive) {

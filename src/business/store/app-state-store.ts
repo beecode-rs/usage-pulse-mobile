@@ -14,6 +14,7 @@ export const useAppStateStore = create<AppStateStore>()((set) => ({
     set(state)
   },
   connectionStatus: WsConnectionStatus.IDLE,
+  finishedAtBySessionId: {},
   setConnectionStatus: (params: { status: WsConnectionStatus }) => {
     const { status } = params
     set({ connectionStatus: status })

@@ -21,7 +21,9 @@ const resolveBackPress = (params: { canGoBack: boolean; onBackPress: () => void 
 
 export default function ServerListRoute(): ReactElement {
   const router = useRouter()
-  const { connectionStatus } = useAppStateStore()
+  const connectionStatus = useAppStateStore((state) => {
+    return state.connectionStatus
+  })
   const { hasHydrated } = useServerStore()
   const isDisconnected = connectionStatus === WsConnectionStatus.IDLE
   const theme = useTheme()

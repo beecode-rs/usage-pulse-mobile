@@ -3,6 +3,8 @@ import { StatusBar } from 'expo-status-bar'
 import { Fragment, useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 
+import { useAppActivityBootstrap } from '@/business/hook/use-app-activity-bootstrap'
+import { useNetworkChangeBootstrap } from '@/business/hook/use-network-change-bootstrap'
 import { useNotificationSoundBootstrap } from '@/business/hook/use-notification-sound-bootstrap'
 import { useThemeBootstrap } from '@/business/hook/use-theme-bootstrap'
 import { useThemeMode } from '@/business/hook/use-theme-mode'
@@ -24,6 +26,8 @@ const resolveStatusBarStyle = (params: { scheme: ThemeScheme }): 'light' | 'dark
 }
 
 export default function AppLayout() {
+  useAppActivityBootstrap()
+  useNetworkChangeBootstrap()
   useThemeBootstrap()
   useNotificationSoundBootstrap()
   useUpdateCheckBootstrap()

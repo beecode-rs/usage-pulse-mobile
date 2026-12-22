@@ -1,19 +1,14 @@
-import { type ReactElement, useEffect } from 'react'
+import { type ReactElement, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated'
 
+import { useNowMs } from '@/business/hook/use-now-ms'
 import { useTheme } from '@/business/hook/use-theme'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { constant } from '@/util/constant'
 import { usageMeterUtil } from '@/util/usage-meter-util'
 
 type UsageRefreshProgressBarProps = {
+  isActive: boolean
   isAutoRefreshPaused: boolean
   nextRefreshAt?: number
   nowMs: number
@@ -21,45 +16,28 @@ type UsageRefreshProgressBarProps = {
 }
 
 export const UsageRefreshProgressBar = (props: UsageRefreshProgressBarProps): ReactElement | undefined => {
-  const { isAutoRefreshPaused, nextRefreshAt, nowMs, refreshIntervalMs } = props
+  const { isActive, isAutoRefreshPaused, nextRefreshAt, nowMs, refreshIntervalMs } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
+  const [elapsedRefreshAt, setElapsedRefreshAt] = useState<number>()
+  const isShown =
+    usageMeterUtil.resolveRefreshBarPercent({ isAutoRefreshPaused, nextRefreshAt, nowMs, refreshIntervalMs }) !==
+    undefined
+  const barNowMs = useNowMs({
+    isActive: isActive && isShown && elapsedRefreshAt !== nextRefreshAt,
+    tickIntervalMs: usageMeterUtil.resolveRefreshBarTickMs({ refreshIntervalMs }),
+  })
+  const effectiveNowMs = Math.max(nowMs, barNowMs)
   const percent = usageMeterUtil.resolveRefreshBarPercent({
     isAutoRefreshPaused,
     nextRefreshAt,
-    nowMs,
+    nowMs: effectiveNowMs,
     refreshIntervalMs,
   })
-  const progress = useSharedValue((percent ?? 0) / 100)
 
-  useEffect(() => {
-    if (percent === undefined || nextRefreshAt === undefined) {
-      return
-    }
-
-    const currentNowMs = Date.now()
-    const currentPercent = usageMeterUtil.resolveRefreshBarPercent({
-      isAutoRefreshPaused,
-      nextRefreshAt,
-      nowMs: currentNowMs,
-      refreshIntervalMs,
-    })
-    const remainingMs = nextRefreshAt - currentNowMs
-
-    progress.value = (currentPercent ?? 0) / 100
-
-    if (remainingMs > 0) {
-      progress.value = withTiming(1, { duration: remainingMs, easing: Easing.linear })
-    }
-
-    return () => {
-      cancelAnimation(progress)
-    }
-  }, [isAutoRefreshPaused, nextRefreshAt, percent, progress, refreshIntervalMs])
-
-  const animatedFillStyle = useAnimatedStyle(() => {
-    return { width: `${progress.value * 100}%` }
-  })
+  if (nextRefreshAt !== undefined && elapsedRefreshAt !== nextRefreshAt && effectiveNowMs >= nextRefreshAt) {
+    setElapsedRefreshAt(nextRefreshAt)
+  }
 
   if (percent === undefined) {
     return undefined
@@ -73,7 +51,7 @@ export const UsageRefreshProgressBar = (props: UsageRefreshProgressBarProps): Re
         accessibilityValue={{ max: 100, now: Math.round(percent) }}
         style={styles.track}
       >
-        <Animated.View style={[styles.fill, animatedFillStyle]} />
+        <View style={[styles.fill, { width: `${percent}%` }]} />
       </View>
     </View>
   )

@@ -1,5 +1,6 @@
 import { SessionStatusMapper } from '@/business/enum/session-status-mapper-enum'
 import { type SessionInfo } from '@/business/model/session-model'
+import { deepEqualUtil } from '@/util/deep-equal-util'
 
 export const sessionFinishedPulseUtil = {
   isPulsing: (params: { finishedAtMs?: number; nowMs: number; pulseMs: number }): boolean => {
@@ -46,6 +47,12 @@ export const sessionFinishedPulseUtil = {
         return [session.sessionId, nowMs]
       })
 
-    return Object.fromEntries([...keptEntries, ...finishedEntries])
+    const nextFinishedAtBySessionId = Object.fromEntries([...keptEntries, ...finishedEntries])
+
+    if (deepEqualUtil.isEqual({ left: finishedAtBySessionId, right: nextFinishedAtBySessionId })) {
+      return finishedAtBySessionId
+    }
+
+    return nextFinishedAtBySessionId
   },
 }

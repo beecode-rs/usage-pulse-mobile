@@ -91,17 +91,6 @@ export const apiClientServiceContractHarness = {
     return await new ApiClientService().fetchHealth({ config })
   },
 
-  fetchStateWhenOk: async (params: { config: ConnectionConfig }) => {
-    const { config } = params
-    fetchMock.mockImplementation(() => {
-      return Promise.resolve(
-        new Response(JSON.stringify({ sessions: null, usage: { providers: [] } }), { status: 200 }),
-      )
-    })
-
-    return await new ApiClientService().fetchState({ config })
-  },
-
   fetchWhenNetworkError: async (params: { config: ConnectionConfig }) => {
     const { config } = params
     fetchMock.mockRejectedValue(new TypeError('Network request failed'))

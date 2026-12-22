@@ -12,6 +12,8 @@ type ZaiPeakBannerProps = {
   providerId: ProviderIdMapper
 }
 
+const zaiPeakUtil = new ZaiPeakUtil()
+
 const resolveActiveTooltipText = (params: {
   peakRemainingText: string | undefined
   peakWindowText: string
@@ -37,7 +39,6 @@ export const ZaiPeakBanner = (props: ZaiPeakBannerProps): ReactElement | null =>
   const { nowMs, providerId } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
-  const zaiPeakUtil = new ZaiPeakUtil()
   const peakInfo = zaiPeakUtil.resolvePeakInfo({ nowMs, providerId })
 
   if (peakInfo === undefined) {

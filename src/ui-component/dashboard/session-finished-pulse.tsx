@@ -4,6 +4,7 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -17,18 +18,21 @@ import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 
 export const SessionFinishedPulse = (props: {
   finishedAtMs?: number
+  isActive: boolean
   nowMs: number
   pulseMs: number
 }): ReactElement | undefined => {
-  const { finishedAtMs, nowMs, pulseMs } = props
+  const { finishedAtMs, isActive, nowMs, pulseMs } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
   const waveProgress = useSharedValue(0)
   const decayProgress = useSharedValue(1)
   const isPulsing = sessionFinishedPulseUtil.isPulsing({ finishedAtMs, nowMs, pulseMs })
+  const isReducedMotion = useReducedMotion()
+  const isAnimationActive = isActive && isPulsing && !isReducedMotion
 
   useEffect(() => {
-    if (!isPulsing) {
+    if (!isAnimationActive) {
       return
     }
     const finishedAt = finishedAtMs ?? Date.now()
@@ -44,15 +48,27 @@ export const SessionFinishedPulse = (props: {
       ),
       -1,
     )
-    decayProgress.value = withTiming(0, { duration: remainingFraction * pulseMs, easing: Easing.linear })
+    decayProgress.value = withTiming(
+      0,
+      { duration: remainingFraction * pulseMs, easing: Easing.linear },
+      (isDecayComplete) => {
+        if (isDecayComplete) {
+          cancelAnimation(waveProgress)
+        }
+      },
+    )
 
     return () => {
       cancelAnimation(decayProgress)
       cancelAnimation(waveProgress)
     }
-  }, [decayProgress, finishedAtMs, isPulsing, pulseMs, waveProgress])
+  }, [decayProgress, finishedAtMs, isAnimationActive, pulseMs, waveProgress])
 
   const overlayStyle = useAnimatedStyle(() => {
+    if (isReducedMotion) {
+      return { opacity: 1 }
+    }
+
     return { opacity: waveProgress.value * decayProgress.value }
   })
 

@@ -17,6 +17,8 @@
 # windowMs 1000000 keeps the elapsed percents exact: nextRefreshAt 500000 at
 # nowMs 0 means 50% elapsed, a nextRefreshAt in the past means 100%, and a
 # nextRefreshAt further out than the interval clamps to 0%.
+# resolveRefreshBarTickMs answers how often the refresh bar moves: one percent
+# of the refresh interval, never more often than once a second.
 subject: usageMeterUtil
 module: ./usage-meter-util.js
 subjectType: function
@@ -125,3 +127,21 @@ methods:
             nowMs: 0
             refreshIntervalMs: 1000000
         result: 0
+  resolveRefreshBarTickMs:
+    terms:
+      # One percent of a five minute interval is a three second step.
+      - params:
+          - refreshIntervalMs: 300000
+        result: 3000
+      # One percent of a short interval stays at the one second floor.
+      - params:
+          - refreshIntervalMs: 30000
+        result: 1000
+      # One percent exactly at the floor keeps the floor.
+      - params:
+          - refreshIntervalMs: 100000
+        result: 1000
+      # No interval falls back to the floor.
+      - params:
+          - refreshIntervalMs: !undefined
+        result: 1000

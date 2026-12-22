@@ -30,18 +30,19 @@ const resolveTargetChevronDegrees = (params: { isExpanded: boolean }): number =>
 }
 
 const renderSubagentRow = (params: {
+  isActive: boolean
   nowMs: number
   styles: ReturnType<typeof createStyles>
   subagent: SessionSubagentInfo
 }): ReactElement => {
-  const { nowMs, styles, subagent } = params
+  const { isActive, nowMs, styles, subagent } = params
   const title = sessionPresentationUtil.resolveSubagentTitle({ subagent })
   const isAgentChipVisible = subagent.name.trim() !== '' && subagent.agent.trim() !== ''
 
   return (
     <View key={subagent.sessionId} style={styles.subagentRow}>
       <View style={styles.subagentHeading}>
-        <SessionStatusDot isTopAligned status={subagent.status} />
+        <SessionStatusDot isActive={isActive} isTopAligned status={subagent.status} />
         {subagent.status === SessionStatusMapper.WAITING && (
           <View style={styles.waitingPill}>
             <Text style={styles.waitingPillText}>Waiting</Text>
@@ -73,13 +74,14 @@ const renderSubagentRow = (params: {
 }
 
 export const SessionSubagentsSection = (props: {
+  isActive: boolean
   isExpanded: boolean
   nowMs: number
   onToggle: () => void
   ownStatus?: SessionStatusMapper
   subagents: SessionSubagentInfo[]
 }): ReactElement => {
-  const { isExpanded, nowMs, onToggle, ownStatus, subagents } = props
+  const { isActive, isExpanded, nowMs, onToggle, ownStatus, subagents } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
   const isReducedMotion = useReducedMotion()
@@ -122,7 +124,11 @@ export const SessionSubagentsSection = (props: {
         }}
       >
         <LayersIcon color={theme.muted} size={constant.icon.subagentToggleSizePx} />
-        <SessionStatusDot isPulsing={subagentsStatus === SessionStatusMapper.BUSY} status={subagentsStatus} />
+        <SessionStatusDot
+          isActive={isActive}
+          isPulsing={subagentsStatus === SessionStatusMapper.BUSY}
+          status={subagentsStatus}
+        />
         <Text numberOfLines={1} style={styles.countText}>
           {countLabel}
         </Text>
@@ -137,7 +143,7 @@ export const SessionSubagentsSection = (props: {
           )}
           <View style={styles.subagentList}>
             {subagents.map((subagent) => {
-              return renderSubagentRow({ nowMs, styles, subagent })
+              return renderSubagentRow({ isActive, nowMs, styles, subagent })
             })}
           </View>
         </View>

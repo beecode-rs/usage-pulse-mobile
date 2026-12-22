@@ -14,12 +14,6 @@ export class ApiClientService {
     return this._requestParsedByPath({ config, path: '/api/health', schema: mobileHealthResponseSchema })
   }
 
-  async fetchState(params: { config: ConnectionConfig }): Promise<ApiClientResult<MobileStateResponse>> {
-    const { config } = params
-
-    return this._requestParsedByPath({ config, path: '/api/state', schema: mobileStateResponseSchema })
-  }
-
   async interruptSession(params: {
     config: ConnectionConfig
     hostId?: string

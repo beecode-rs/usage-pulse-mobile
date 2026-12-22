@@ -1,0 +1,103 @@
+# Contract for the network change detector that lets the ws client retry as
+# soon as the device is on a network again. The identity of a network is its
+# type plus its ip address when there is one. A listener is notified only when
+# the device is on a network (isConnected not false) and that identity differs
+# from the previous event; the first event after subscribing is the baseline.
+# Losing the network records an offline snapshot without notifying, so coming
+# back to the same network notifies. The internet reachability check, which
+# polls a public url, is switched off. NetInfo is a module mock.
+subject: networkChangeServiceContractHarness
+module: ./__tests__/_network-change-service-contract-harness.js
+subjectType: function
+methods:
+  isNetworkChanged:
+    terms:
+      # No previous event: baseline.
+      - params:
+          - current:
+              identity: 'wifi|192.168.1.20'
+        result: false
+      - params:
+          - current:
+              identity: 'wifi|192.168.1.20'
+            previous:
+              identity: 'wifi|192.168.1.20'
+        result: false
+      - params:
+          - current:
+              identity: 'wifi|192.168.1.21'
+            previous:
+              identity: 'wifi|192.168.1.20'
+        result: true
+      - params:
+          - current:
+              identity: 'cellular|'
+            previous:
+              identity: 'wifi|192.168.1.20'
+        result: true
+      # Lost.
+      - params:
+          - current: {}
+            previous:
+              identity: 'wifi|192.168.1.20'
+        result: false
+      # Regained.
+      - params:
+          - current:
+              identity: 'wifi|192.168.1.20'
+            previous: {}
+        result: true
+  onNetworkChange:
+    terms:
+      # Baseline and a repeat of the same network stay silent.
+      - params:
+          - states:
+              - &home
+                details:
+                  ipAddress: 192.168.1.20
+                isConnected: true
+                type: wifi
+              - *home
+        result:
+          isReachabilityRun: false
+          notifiedAtIndexes: []
+          unsubscribeCount: 1
+      # A new ip address (1), a new type (2), losing the network (3, silent)
+      # and regaining the same network (4).
+      - params:
+          - states:
+              - *home
+              - details:
+                  ipAddress: 192.168.1.21
+                isConnected: true
+                type: wifi
+              - &mobile
+                details:
+                  isConnectionExpensive: true
+                isConnected: true
+                type: cellular
+              - details: null
+                isConnected: false
+                type: none
+              - *mobile
+        result:
+          isReachabilityRun: false
+          notifiedAtIndexes:
+            - 1
+            - 2
+            - 4
+          unsubscribeCount: 1
+      # An unknown connection state is not treated as offline.
+      - params:
+          - states:
+              - details: null
+                isConnected: false
+                type: none
+              - details: null
+                isConnected: null
+                type: unknown
+        result:
+          isReachabilityRun: false
+          notifiedAtIndexes:
+            - 1
+          unsubscribeCount: 1

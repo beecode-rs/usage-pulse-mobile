@@ -1,0 +1,38 @@
+# Contract for the reference stability of resolveFinishedAtBySessionId: when the
+# resolved map has the same content as the incoming one, the incoming reference
+# is returned so React skips the state update.
+subject: sessionFinishedPulseReferenceContractHarness
+module: ./__tests__/session-finished-pulse-reference-contract-harness.js
+subjectType: function
+methods:
+  isInputReferenceKept:
+    terms:
+      # Nothing stamped and nothing to stamp.
+      - params:
+          - currentSessions: []
+            finishedAtBySessionId: {}
+            nowMs: 5000
+        result: true
+      # A still idle session keeps its stamp.
+      - params:
+          - currentSessions:
+              - &idleSession
+                cwd: /tmp/project
+                kind: claude
+                name: builder
+                sessionId: s1
+                startedAt: 1000
+                status: idle
+            finishedAtBySessionId:
+              s1: 2000
+            nowMs: 5000
+            previousSessions:
+              - *idleSession
+        result: true
+      # A dropped stamp changes the content, so a new map is returned.
+      - params:
+          - currentSessions: []
+            finishedAtBySessionId:
+              s1: 2000
+            nowMs: 5000
+        result: false

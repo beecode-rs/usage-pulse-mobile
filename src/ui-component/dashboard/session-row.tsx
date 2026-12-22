@@ -36,53 +36,53 @@ const resolveStatusText = (status: SessionStatusMapper): string => {
 
 export const SessionRow = (props: {
   finishedAtMs?: number
+  isActive: boolean
   isRefreshing: boolean
   isSubagentsExpanded: boolean
+  nowMs: number
   onRefresh: () => void
   onToggleSubagents: () => void
   pulseMs: number
   session: SessionInfo
 }): ReactElement => {
-  const { finishedAtMs, isRefreshing, isSubagentsExpanded, onRefresh, onToggleSubagents, pulseMs, session } = props
+  const {
+    finishedAtMs,
+    isActive,
+    isRefreshing,
+    isSubagentsExpanded,
+    nowMs,
+    onRefresh,
+    onToggleSubagents,
+    pulseMs,
+    session,
+  } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
   const subagents = session.subagents ?? []
   const sessionTitle = sessionPresentationUtil.resolveSessionTitle({ session })
   const sessionTitleParts = sessionPresentationUtil.resolveSessionTitleParts({ title: sessionTitle })
-  const [now, setNow] = useState((): number => {
-    return Date.now()
-  })
+  const [pulseEndedAtMs, setPulseEndedAtMs] = useState<number>()
+  const effectiveNowMs = Math.max(nowMs, pulseEndedAtMs ?? 0)
 
   useEffect(() => {
-    const intervalId = setInterval(() => {
-      setNow(Date.now())
-    }, constant.sessionPulse.tickIntervalMs)
-
-    return () => {
-      clearInterval(intervalId)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (finishedAtMs === undefined || pulseMs <= 0) {
+    if (!isActive || finishedAtMs === undefined || pulseMs <= 0) {
       return
     }
 
-    const delayMs = finishedAtMs + pulseMs - Date.now()
-    if (delayMs <= 0) {
-      return
-    }
-
-    const timeoutId = setTimeout(() => {
-      setNow(Date.now())
-    }, delayMs)
+    const pulseEndsAtMs = finishedAtMs + pulseMs
+    const timeoutId = setTimeout(
+      () => {
+        setPulseEndedAtMs(pulseEndsAtMs)
+      },
+      Math.max(pulseEndsAtMs - Date.now(), 0),
+    )
 
     return () => {
       clearTimeout(timeoutId)
     }
-  }, [finishedAtMs, pulseMs])
+  }, [finishedAtMs, isActive, pulseMs])
 
-  const isFinished = sessionFinishedPulseUtil.isPulsing({ finishedAtMs, nowMs: now, pulseMs })
+  const isFinished = sessionFinishedPulseUtil.isPulsing({ finishedAtMs, nowMs: effectiveNowMs, pulseMs })
   const statusColor = sessionPresentationUtil.resolveStatusColor({ isFinished, status: session.status, theme })
 
   const renderMeta = (): ReactElement | null => {
@@ -94,7 +94,7 @@ export const SessionRow = (props: {
       session.transcript.gitBranch,
       sessionPresentationUtil.resolveLastActivityLabel({
         lastActivityAt: session.transcript.lastActivityAt,
-        nowMs: now,
+        nowMs: effectiveNowMs,
       }),
     ].filter((part) => {
       return part !== ''
@@ -112,8 +112,13 @@ export const SessionRow = (props: {
   return (
     <SessionStack isExpanded={isSubagentsExpanded} onToggle={onToggleSubagents} session={session}>
       <View style={[styles.row, { borderLeftColor: statusColor }]}>
-        <SessionFinishedPulse finishedAtMs={finishedAtMs} nowMs={now} pulseMs={pulseMs} />
-        <SessionWaitingPulse isWaiting={session.status === SessionStatusMapper.WAITING} />
+        <SessionFinishedPulse
+          finishedAtMs={finishedAtMs}
+          isActive={isActive}
+          nowMs={effectiveNowMs}
+          pulseMs={pulseMs}
+        />
+        <SessionWaitingPulse isActive={isActive} isWaiting={session.status === SessionStatusMapper.WAITING} />
         <View style={styles.rowHeader}>
           <View style={styles.titleWrap}>
             <SessionOriginIcon isRemote={session.hostId !== undefined} />
@@ -139,6 +144,7 @@ export const SessionRow = (props: {
           <SessionProviderBadge provider={session.provider} />
           <View style={styles.chip}>
             <SessionStatusDot
+              isActive={isActive}
               isFinished={isFinished}
               isPulsing={session.status === SessionStatusMapper.BUSY}
               status={session.status}
@@ -149,8 +155,9 @@ export const SessionRow = (props: {
         </View>
         {subagents.length > 0 && (
           <SessionSubagentsSection
+            isActive={isActive}
             isExpanded={isSubagentsExpanded}
-            nowMs={now}
+            nowMs={effectiveNowMs}
             onToggle={onToggleSubagents}
             ownStatus={session.ownStatus}
             subagents={subagents}

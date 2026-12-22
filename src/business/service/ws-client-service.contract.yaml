@@ -69,6 +69,37 @@ methods:
           closedBeforeSilenceWindow: false
           firstSocketClosedAfterWindow: true
           socketCount: 2
+  watchdogReconnectsWithoutCloseEvent:
+    terms:
+      # A dead socket never completes the close handshake: the watchdog drops
+      # it and retries after the base delay on its own, and a close or error
+      # arriving late from the dropped socket changes nothing.
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isDroppedSocketClosed: true
+          socketCountAfterBaseDelay: 2
+          socketCountLater: 2
+          statusAfterLateClose: OPEN
+          statusAtExpiry: CLOSED
+          statuses:
+            - CONNECTING
+            - OPEN
+            - CLOSED
+            - CONNECTING
+            - OPEN
+  errorThenCloseEmitsClosedOnce:
+    terms:
+      # A failing socket fires onerror and then onclose; listeners hear
+      # CLOSED only once.
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          statuses:
+            - CONNECTING
+            - OPEN
+            - CLOSED
+            - IDLE
   disconnectCancelsPendingReconnect:
     terms:
       # Disconnect after a close cancels the scheduled reconnect: status ends
@@ -82,3 +113,160 @@ methods:
             - OPEN
             - CLOSED
             - IDLE
+  reconnectIfStaleWhenClosed:
+    terms:
+      # A closed socket with a pending retry is replaced at once, and the
+      # cancelled retry creates no further socket.
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFirstSocketClosed: true
+          socketCount: 2
+          socketCountLater: 2
+          status: CONNECTING
+  reconnectIfStaleWhenSilentFor:
+    terms:
+      # An open socket heard from recently is left alone.
+      - params:
+          - silentMs: 35000
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFirstSocketClosed: false
+          socketCount: 1
+          socketCountLater: 1
+          status: OPEN
+      # An open socket silent past the stale window is replaced.
+      - params:
+          - silentMs: 35001
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFirstSocketClosed: true
+          socketCount: 2
+          socketCountLater: 2
+          status: CONNECTING
+  reconnectIfStaleAfterDisconnect:
+    terms:
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFirstSocketClosed: true
+          socketCount: 1
+          socketCountLater: 1
+          status: IDLE
+  reconnectIfStaleWhenNeverConnected:
+    terms:
+      - params: []
+        result:
+          socketCount: 0
+  # A socket retired by reconnectIfStale or the watchdog still delivers the
+  # three notification types until it closes. disconnect and a connect to
+  # another url silence it; its status events are ignored.
+  lateMessagesOnRetiredSocket:
+    terms:
+      - params:
+          - endedBy: none
+            retiredBy: reconnectIfStale
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes:
+            - session-finished
+            - session-waiting
+            - usage-warning
+          statusCount: 0
+      - params:
+          - endedBy: same-url
+            retiredBy: reconnectIfStale
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes:
+            - session-finished
+            - session-waiting
+            - usage-warning
+          statusCount: 0
+      - params:
+          - endedBy: close
+            retiredBy: reconnectIfStale
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+      - params:
+          - endedBy: disconnect
+            retiredBy: reconnectIfStale
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+      - params:
+          - endedBy: other-url
+            retiredBy: reconnectIfStale
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+      - params:
+          - endedBy: none
+            retiredBy: watchdog
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes:
+            - session-finished
+            - session-waiting
+            - usage-warning
+          statusCount: 0
+      - params:
+          - endedBy: same-url
+            retiredBy: watchdog
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes:
+            - session-finished
+            - session-waiting
+            - usage-warning
+          statusCount: 0
+      - params:
+          - endedBy: close
+            retiredBy: watchdog
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+      - params:
+          - endedBy: disconnect
+            retiredBy: watchdog
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+      - params:
+          - endedBy: other-url
+            retiredBy: watchdog
+            url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          receivedTypes: []
+          statusCount: 0
+  # Late messages neither refresh the last sign of life nor the watchdog.
+  lateMessagesKeepWatchdog:
+    terms:
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          isFresh: false
+          isLiveSocketClosed: true
+  reconnectIfStaleWhileConnecting:
+    terms:
+      - params:
+          - url: 'ws://192.168.1.10:8787/ws?token=pairing-token'
+        result:
+          liveSocketCount: 1
+          socketCount: 2

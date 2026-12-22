@@ -4,7 +4,7 @@ import { type UsageSnapshot } from '@/business/model/usage-model'
 
 export type AppStateModel = {
   connectionStatus: WsConnectionStatus
-  lastHeartbeatAt?: number
+  finishedAtBySessionId: Record<string, number>
   sessions?: SessionSnapshot
   usage?: UsageSnapshot
 }

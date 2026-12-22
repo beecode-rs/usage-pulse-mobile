@@ -1,0 +1,60 @@
+# Contract for deepEqualUtil, a structural equality over plain JSON like data
+# where a missing key and an undefined value are equal.
+subject: deepEqualUtil
+module: ./deep-equal-util.js
+subjectType: function
+methods:
+  isEqual:
+    terms:
+      - params:
+          - left: !undefined
+            right: !undefined
+        result: true
+      - params:
+          - left: {}
+            right: !undefined
+        result: false
+      - params:
+          - left: 1
+            right: '1'
+        result: false
+      - params:
+          - left:
+              a: 1
+              b: !undefined
+            right:
+              a: 1
+        result: true
+      - params:
+          - left:
+              list:
+                - a: 1
+                - a: 2
+            right:
+              list:
+                - a: 1
+                - a: 2
+        result: true
+      - params:
+          - left:
+              list:
+                - a: 1
+            right:
+              list:
+                - a: 2
+        result: false
+      - params:
+          - left:
+              - 1
+            right:
+              - 1
+              - !undefined
+        result: false
+      - params:
+          - left: []
+            right: {}
+        result: false
+      - params:
+          - left: ~
+            right: {}
+        result: false

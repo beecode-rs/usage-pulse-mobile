@@ -1,29 +1,30 @@
 import { type ApiClientResult } from '@/business/model/api-client-model'
 import { type AppStateModel } from '@/business/model/app-state-model'
 import { type ConnectionConfig } from '@/business/model/connection-config-model'
-import {
-  type MobileSessionFinishedMessage,
-  type MobileSessionWaitingMessage,
-  type MobileStateResponse,
-  type MobileUsageWarningMessage,
-  type MobileWsMessage,
-} from '@/business/model/mobile-api-model'
-import { type SessionSnapshot } from '@/business/model/session-model'
+import { type MobileStateResponse, type MobileWsMessage } from '@/business/model/mobile-api-model'
+import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
+import { type UsageSnapshot } from '@/business/model/usage-model'
+import { type WsNotificationMessage } from '@/business/model/ws-client-model'
 import { ApiClientService } from '@/business/service/api-client-service'
 import { BackgroundConnectionService } from '@/business/service/background-connection-service'
 import { connectionConfigService } from '@/business/service/connection-config-service'
+import { notificationMessageService } from '@/business/service/notification-message-service'
 import { WsClientService } from '@/business/service/ws-client-service'
 import { useAppStateStore } from '@/business/store/app-state-store'
+import { deepEqualUtil } from '@/util/deep-equal-util'
+import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 
-export type StateSyncNotificationListener = (
-  message: MobileSessionFinishedMessage | MobileSessionWaitingMessage | MobileUsageWarningMessage,
-) => void
+export type StateSyncNotificationListener = (message: WsNotificationMessage) => void
 
 export class StateSyncService {
   protected _apiClient = new ApiClientService()
   protected _backgroundConnection = new BackgroundConnectionService()
+  protected _baselineSessions: SessionInfo[] | undefined
+  protected _connectionGeneration = 0
+  protected _isDisconnectRequested = false
   protected _isListening = false
   protected _notificationListeners: StateSyncNotificationListener[] = []
+  protected _pendingState: AppStateModel | undefined
   protected _wsClient = new WsClientService()
 
   addNotificationListener(params: { listener: StateSyncNotificationListener }): void {
@@ -32,14 +33,15 @@ export class StateSyncService {
   }
 
   disconnect(): void {
+    this._connectionGeneration += 1
+    this._isDisconnectRequested = true
     this._wsClient.disconnect()
     void this._backgroundConnection.stop()
   }
 
   dispatchMessage(params: { message: MobileWsMessage }): void {
     const { message } = params
-    const nextState = this.resolveNextState({ message, state: this._fetchCurrentState() })
-    useAppStateStore.getState().applyNextState({ state: nextState })
+    this._applyStateByMessage({ message })
     this._notifyNotificationListenersIfWorthy({ message })
   }
 
@@ -48,6 +50,25 @@ export class StateSyncService {
     this._notificationListeners = this._notificationListeners.filter((existing) => {
       return existing !== listener
     })
+  }
+
+  setAppActivity(params: { isAppActive: boolean }): void {
+    const { isAppActive } = params
+
+    if (!isAppActive) {
+      this._pendingState ??= this._fetchCurrentState()
+      return
+    }
+
+    const pendingState = this._pendingState
+
+    if (pendingState === undefined) {
+      return
+    }
+
+    this._pendingState = undefined
+    this._applyPendingState({ pendingState })
+    this._wsClient.reconnectIfStale()
   }
 
   async interruptSession(params: { hostId?: string; sessionId: string }): Promise<boolean> {
@@ -59,6 +80,27 @@ export class StateSyncService {
     })
 
     return stateResult?.success ?? false
+  }
+
+  reconnectIfStale(): void {
+    this._wsClient.reconnectIfStale()
+  }
+
+  async refreshState(): Promise<void> {
+    const generation = this._connectionGeneration
+
+    if (this._wsClient.isConnectionFresh()) {
+      const snapshot = await this._refreshSessionsIfReachable()
+      if (snapshot !== undefined) {
+        return
+      }
+    }
+
+    if (generation !== this._connectionGeneration) {
+      return
+    }
+
+    await this.syncBySavedConfig()
   }
 
   async refreshSessions(): Promise<SessionSnapshot | undefined> {
@@ -98,7 +140,7 @@ export class StateSyncService {
 
     switch (message.type) {
       case 'heartbeat': {
-        return { ...state, lastHeartbeatAt: message.at }
+        return state
       }
       case 'session-finished': {
         return state
@@ -107,13 +149,13 @@ export class StateSyncService {
         return state
       }
       case 'sessions-snapshot': {
-        return { ...state, sessions: message.sessions }
+        return this._resolveStateBySnapshots({ sessions: message.sessions, state, usage: state.usage })
       }
       case 'state': {
-        return { ...state, sessions: message.sessions ?? undefined, usage: message.usage }
+        return this._resolveStateBySnapshots({ sessions: message.sessions ?? undefined, state, usage: message.usage })
       }
       case 'usage-snapshot': {
-        return { ...state, usage: message.usage }
+        return this._resolveStateBySnapshots({ sessions: state.sessions, state, usage: message.usage })
       }
       case 'usage-warning': {
         return state
@@ -126,14 +168,23 @@ export class StateSyncService {
 
   async syncBySavedConfig(): Promise<void> {
     this._ensureWsListeners()
+    this._connectionGeneration += 1
+    this._isDisconnectRequested = false
+    const generation = this._connectionGeneration
     try {
       const config = await connectionConfigService.loadConfig()
+      if (generation !== this._connectionGeneration) {
+        return
+      }
       if (config === undefined) {
         this.disconnect()
         return
       }
       await this._backgroundConnection.start()
-      await this._hydrateStateByConfig({ config })
+      if (generation !== this._connectionGeneration) {
+        await this._stopBackgroundConnectionIfDisconnected()
+        return
+      }
       this._wsClient.connect({
         url: this._apiClient.resolveWsUrl({ host: config.host, port: config.port, token: config.token }),
       })
@@ -151,6 +202,52 @@ export class StateSyncService {
     })
   }
 
+  protected _applyStateByMessage(params: { message: MobileWsMessage }): void {
+    const { message } = params
+    const currentState = this._fetchCurrentState()
+    const resolvedState = this.resolveNextState({ message, state: currentState })
+
+    if (resolvedState === currentState) {
+      return
+    }
+
+    const nextState = this._resolveStateByFinishTimes({ state: resolvedState })
+
+    if (this._pendingState !== undefined) {
+      this._pendingState = nextState
+      return
+    }
+
+    useAppStateStore.getState().applyNextState({ state: nextState })
+  }
+
+  protected _applyPendingState(params: { pendingState: AppStateModel }): void {
+    const { pendingState } = params
+    const storeState = this._fetchCurrentState()
+    const snapshotState = this._resolveStateBySnapshots({
+      sessions: pendingState.sessions,
+      state: storeState,
+      usage: pendingState.usage,
+    })
+    const connectionStatus = this._wsClient.getStatus()
+    const finishedAtBySessionId = this._resolveNextFinishTimes({
+      current: storeState.finishedAtBySessionId,
+      incoming: pendingState.finishedAtBySessionId,
+    })
+    const isUnchanged =
+      snapshotState === storeState &&
+      connectionStatus === storeState.connectionStatus &&
+      finishedAtBySessionId === storeState.finishedAtBySessionId
+
+    if (isUnchanged) {
+      return
+    }
+
+    useAppStateStore.getState().applyNextState({
+      state: { ...snapshotState, connectionStatus, finishedAtBySessionId },
+    })
+  }
+
   protected _ensureWsListeners(): void {
     if (this._isListening) {
       return
@@ -163,20 +260,22 @@ export class StateSyncService {
     })
     this._wsClient.onStatusChange({
       listener: (status) => {
+        if (this._pendingState !== undefined) {
+          return
+        }
         useAppStateStore.getState().setConnectionStatus({ status })
       },
     })
   }
 
   protected _fetchCurrentState(): AppStateModel {
-    const { connectionStatus, lastHeartbeatAt, sessions, usage } = useAppStateStore.getState()
+    if (this._pendingState !== undefined) {
+      return this._pendingState
+    }
 
-    return { connectionStatus, lastHeartbeatAt, sessions, usage }
-  }
+    const { connectionStatus, finishedAtBySessionId, sessions, usage } = useAppStateStore.getState()
 
-  protected async _hydrateStateByConfig(params: { config: ConnectionConfig }): Promise<void> {
-    const { config } = params
-    this._dispatchStateResult({ stateResult: await this._apiClient.fetchState({ config }) })
+    return { connectionStatus, finishedAtBySessionId, sessions, usage }
   }
 
   protected _dispatchStateResult(params: { stateResult: ApiClientResult<MobileStateResponse> }): void {
@@ -191,6 +290,64 @@ export class StateSyncService {
     })
   }
 
+  protected async _refreshSessionsIfReachable(): Promise<SessionSnapshot | undefined> {
+    const generation = this._connectionGeneration
+    const healthResult = await this._runCommandBySavedConfig({
+      runCommand: (config) => {
+        return this._apiClient.fetchHealth({ config })
+      },
+    })
+
+    if (healthResult?.success !== true || generation !== this._connectionGeneration) {
+      return undefined
+    }
+
+    return this.refreshSessions()
+  }
+
+  protected _resolveNextFinishTimes(params: {
+    current: Record<string, number>
+    incoming: Record<string, number>
+  }): Record<string, number> {
+    const { current, incoming } = params
+
+    if (deepEqualUtil.isEqual({ left: current, right: incoming })) {
+      return current
+    }
+
+    return incoming
+  }
+
+  protected _resolveNextSessions(params: {
+    current?: SessionSnapshot
+    incoming?: SessionSnapshot
+  }): SessionSnapshot | undefined {
+    const { current, incoming } = params
+    const isUnchanged = deepEqualUtil.isEqual({
+      left: { ...current, fetchedAt: undefined },
+      right: { ...incoming, fetchedAt: undefined },
+    })
+
+    if (isUnchanged) {
+      return current
+    }
+
+    return incoming
+  }
+
+  protected _resolveNextUsage(params: {
+    current?: UsageSnapshot
+    incoming?: UsageSnapshot
+  }): UsageSnapshot | undefined {
+    const { current, incoming } = params
+
+    if (deepEqualUtil.isEqual({ left: current, right: incoming })) {
+      return current
+    }
+
+    return incoming
+  }
+
   protected async _resolveSavedConfigIfExists(): Promise<ConnectionConfig | undefined> {
     try {
       return await connectionConfigService.loadConfig()
@@ -199,9 +356,49 @@ export class StateSyncService {
     }
   }
 
-  protected async _runCommandBySavedConfig(params: {
-    runCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
-  }): Promise<ApiClientResult<MobileStateResponse> | undefined> {
+  protected _resolveStateByFinishTimes(params: { state: AppStateModel }): AppStateModel {
+    const { state } = params
+    const { sessions } = state
+
+    if (sessions === undefined || (sessions.errorMessage ?? '') !== '') {
+      return state
+    }
+
+    const previousSessions = this._baselineSessions
+    this._baselineSessions = sessions.sessions
+    const finishedAtBySessionId = sessionFinishedPulseUtil.resolveFinishedAtBySessionId({
+      currentSessions: sessions.sessions,
+      finishedAtBySessionId: state.finishedAtBySessionId,
+      nowMs: Date.now(),
+      previousSessions,
+    })
+
+    if (finishedAtBySessionId === state.finishedAtBySessionId) {
+      return state
+    }
+
+    return { ...state, finishedAtBySessionId }
+  }
+
+  protected _resolveStateBySnapshots(params: {
+    sessions?: SessionSnapshot
+    state: AppStateModel
+    usage?: UsageSnapshot
+  }): AppStateModel {
+    const { sessions, state, usage } = params
+    const nextSessions = this._resolveNextSessions({ current: state.sessions, incoming: sessions })
+    const nextUsage = this._resolveNextUsage({ current: state.usage, incoming: usage })
+
+    if (nextSessions === state.sessions && nextUsage === state.usage) {
+      return state
+    }
+
+    return { ...state, sessions: nextSessions, usage: nextUsage }
+  }
+
+  protected async _runCommandBySavedConfig<T>(params: {
+    runCommand: (config: ConnectionConfig) => Promise<ApiClientResult<T>>
+  }): Promise<ApiClientResult<T> | undefined> {
     const { runCommand } = params
     const config = await this._resolveSavedConfigIfExists()
 
@@ -220,9 +417,10 @@ export class StateSyncService {
     sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
   }): Promise<ApiClientResult<MobileStateResponse> | undefined> {
     const { sendCommand } = params
+    const generation = this._connectionGeneration
     const stateResult = await this._runCommandBySavedConfig({ runCommand: sendCommand })
 
-    if (stateResult === undefined) {
+    if (stateResult === undefined || generation !== this._connectionGeneration) {
       return undefined
     }
 
@@ -231,33 +429,22 @@ export class StateSyncService {
     return stateResult
   }
 
-  protected _isNotificationWorthy(
-    message: MobileWsMessage,
-  ): message is MobileSessionFinishedMessage | MobileSessionWaitingMessage | MobileUsageWarningMessage {
-    switch (message.type) {
-      case 'session-finished': {
-        return true
-      }
-      case 'session-waiting': {
-        return true
-      }
-      case 'usage-warning': {
-        return true
-      }
-      default: {
-        return false
-      }
-    }
-  }
-
   protected _notifyNotificationListenersIfWorthy(params: { message: MobileWsMessage }): void {
     const { message } = params
-    if (!this._isNotificationWorthy(message)) {
+    const notificationMessage = notificationMessageService.resolveNotificationMessageIfExists({ message })
+    if (notificationMessage === undefined) {
       return
     }
     this._notificationListeners.forEach((listener) => {
-      listener(message)
+      listener(notificationMessage)
     })
+  }
+
+  protected async _stopBackgroundConnectionIfDisconnected(): Promise<void> {
+    if (!this._isDisconnectRequested) {
+      return
+    }
+    await this._backgroundConnection.stop()
   }
 }
 

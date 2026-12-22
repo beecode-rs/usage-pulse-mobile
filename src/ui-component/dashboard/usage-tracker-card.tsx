@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useState } from 'react'
+import { type ReactElement, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { UsageActivityStatus } from '@/business/enum/usage-activity-status-enum'
@@ -18,7 +18,8 @@ import { UsageWindowToggle } from '@/ui-component/dashboard/usage-window-toggle'
 import { ZaiPeakBanner } from '@/ui-component/dashboard/zai-peak-banner'
 import { ProviderIcon } from '@/ui-component/provider/provider-icon'
 
-const TICK_INTERVAL_MS = 30_000
+const usageStalenessUtil = new UsageStalenessUtil()
+const zaiPeakUtil = new ZaiPeakUtil()
 
 const resolveStatusColor = (params: {
   isAutoRefreshPaused: boolean
@@ -130,32 +131,23 @@ const resolveVisibleWindows = (params: {
   return quotaWindows
 }
 
-export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }): ReactElement => {
-  const { providerSnapshot } = props
+export const UsageTrackerCard = (props: {
+  isActive: boolean
+  nowMs: number
+  providerSnapshot: ProviderSnapshot
+}): ReactElement => {
+  const { isActive, nowMs, providerSnapshot } = props
   const [isQuotaSelected, setIsQuotaSelected] = useState(false)
-  const [now, setNow] = useState((): number => {
-    return Date.now()
-  })
   const theme = useTheme()
   const styles = createStyles({ theme })
 
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      setNow(Date.now())
-    }, TICK_INTERVAL_MS)
-
-    return () => {
-      clearInterval(intervalId)
-    }
-  }, [])
-
-  const peakInfo = new ZaiPeakUtil().resolvePeakInfo({ nowMs: now, providerId: providerSnapshot.providerId })
+  const peakInfo = zaiPeakUtil.resolvePeakInfo({ nowMs, providerId: providerSnapshot.providerId })
   const isAutoRefreshPaused = providerSnapshot.isAutoRefreshPaused ?? false
   const isPeakHour = peakInfo?.isPeakHour ?? false
   const isSnapshotStale =
     !isAutoRefreshPaused &&
-    new UsageStalenessUtil().isSnapshotStale({
-      nowMs: now,
+    usageStalenessUtil.isSnapshotStale({
+      nowMs,
       providerSnapshot,
       refreshIntervalMs: providerSnapshot.refreshIntervalMs,
     })
@@ -168,7 +160,7 @@ export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }):
   const visibleWindows = resolveVisibleWindows({ isQuotaSelected, quotaWindows, sessionWindows })
 
   const renderWindowMeter = (usageWindow: UsageWindow): ReactElement => {
-    return <UsageWindowMeter key={usageWindow.label} nowMs={now} usageWindow={usageWindow} />
+    return <UsageWindowMeter key={usageWindow.label} nowMs={nowMs} usageWindow={usageWindow} />
   }
 
   const handleRefreshPress = (): void => {
@@ -196,7 +188,7 @@ export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }):
 
   return (
     <View style={styles.cardWrap}>
-      <ZaiPeakBanner nowMs={now} providerId={providerSnapshot.providerId} />
+      <ZaiPeakBanner nowMs={nowMs} providerId={providerSnapshot.providerId} />
       <View style={[styles.card, isPeakHour && styles.cardPeakActive, isSnapshotStale && styles.cardStale]}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeading}>
@@ -251,9 +243,11 @@ export const UsageTrackerCard = (props: { providerSnapshot: ProviderSnapshot }):
         )}
         {renderBody()}
         <UsageRefreshProgressBar
+          isActive={isActive}
           isAutoRefreshPaused={isAutoRefreshPaused}
+          key={providerSnapshot.nextRefreshAt}
           nextRefreshAt={providerSnapshot.nextRefreshAt}
-          nowMs={now}
+          nowMs={nowMs}
           refreshIntervalMs={providerSnapshot.refreshIntervalMs}
         />
       </View>

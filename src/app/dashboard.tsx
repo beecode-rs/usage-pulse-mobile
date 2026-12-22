@@ -1,18 +1,19 @@
-import { useRouter } from 'expo-router'
-import { type ReactElement, useEffect, useRef, useState } from 'react'
+import { useIsFocused, useRouter } from 'expo-router'
+import { type ReactElement, useEffect, useState } from 'react'
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { WsConnectionStatus } from '@/business/enum/ws-connection-status-enum'
+import { useNowMs } from '@/business/hook/use-now-ms'
 import { useTheme } from '@/business/hook/use-theme'
 import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { type ProviderSnapshot } from '@/business/model/usage-model'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
+import { useAppActivityStore } from '@/business/store/app-activity-store'
 import { useAppStateStore } from '@/business/store/app-state-store'
 import { SessionStuckUtil } from '@/business/util/session-stuck-util'
 import { constant } from '@/util/constant'
-import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
 import { SessionRow } from '@/ui-component/dashboard/session-row'
 import { SessionsSummaryLine } from '@/ui-component/dashboard/sessions-summary-line'
@@ -42,37 +43,33 @@ const resolveConnectionBanner = (params: {
 }
 
 export default function DashboardScreen(): ReactElement {
-  const { connectionStatus, sessions, usage } = useAppStateStore()
+  const connectionStatus = useAppStateStore((state) => {
+    return state.connectionStatus
+  })
+  const finishedAtBySessionId = useAppStateStore((state) => {
+    return state.finishedAtBySessionId
+  })
+  const sessions = useAppStateStore((state) => {
+    return state.sessions
+  })
+  const usage = useAppStateStore((state) => {
+    return state.usage
+  })
   const [expandedSubagentSessionKeys, setExpandedSubagentSessionKeys] = useState<string[]>([])
-  const [finishedAtBySessionId, setFinishedAtBySessionId] = useState<Record<string, number>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [refreshingSessionKeys, setRefreshingSessionKeys] = useState<string[]>([])
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const previousSessionsRef = useRef<SessionInfo[] | undefined>(undefined)
+  const isFocused = useIsFocused()
+  const isAppActive = useAppActivityStore((state) => {
+    return state.isAppActive
+  })
+  const isActive = isFocused && isAppActive
+  const nowMs = useNowMs({ isActive, tickIntervalMs: constant.sessionPulse.tickIntervalMs })
   const banner = resolveConnectionBanner({ status: connectionStatus, theme })
   const isDisconnected = connectionStatus === WsConnectionStatus.IDLE
   const styles = createStyles({ theme })
-
-  useEffect(() => {
-    const hasSnapshotError =
-      sessions !== undefined && sessions.errorMessage !== undefined && sessions.errorMessage !== ''
-    if (sessions === undefined || hasSnapshotError) {
-      return
-    }
-    const previousSessions = previousSessionsRef.current
-
-    previousSessionsRef.current = sessions.sessions
-    setFinishedAtBySessionId((currentFinishedAtBySessionId) => {
-      return sessionFinishedPulseUtil.resolveFinishedAtBySessionId({
-        currentSessions: sessions.sessions,
-        finishedAtBySessionId: currentFinishedAtBySessionId,
-        nowMs: Date.now(),
-        previousSessions,
-      })
-    })
-  }, [sessions])
 
   useEffect(() => {
     return useAppStateStore.subscribe((nextState, previousState) => {
@@ -107,7 +104,7 @@ export default function DashboardScreen(): ReactElement {
   const handleRefresh = (): void => {
     setIsRefreshing(true)
     void stateSyncServiceSingleton()
-      .syncBySavedConfig()
+      .refreshState()
       .finally(() => {
         setIsRefreshing(false)
       })
@@ -138,7 +135,14 @@ export default function DashboardScreen(): ReactElement {
   }
 
   const renderTrackerCard = (providerSnapshot: ProviderSnapshot): ReactElement => {
-    return <UsageTrackerCard key={providerSnapshot.trackerId} providerSnapshot={providerSnapshot} />
+    return (
+      <UsageTrackerCard
+        isActive={isActive}
+        key={providerSnapshot.trackerId}
+        nowMs={nowMs}
+        providerSnapshot={providerSnapshot}
+      />
+    )
   }
 
   const renderUsage = (): ReactElement => {
@@ -265,9 +269,11 @@ export default function DashboardScreen(): ReactElement {
     return (
       <SessionRow
         finishedAtMs={finishedAtBySessionId[session.sessionId]}
+        isActive={isActive}
         isRefreshing={refreshingSessionKeys.includes(sessionKey)}
         isSubagentsExpanded={expandedSubagentSessionKeys.includes(sessionKey)}
         key={sessionKey}
+        nowMs={nowMs}
         onRefresh={() => {
           handleSessionRefresh({ session })
         }}

@@ -24,26 +24,75 @@ type SavedConfig = { host: string; port: number; token: string }
 const commandMocks = vi.hoisted(() => {
   return {
     config: undefined as SavedConfig | undefined,
+    healthRequestCount: 0,
+    isForegroundRunning: false,
+    isHealthy: true,
+    pendingBackgroundStart: undefined as Promise<void> | undefined,
+    pendingConfig: undefined as Promise<void> | undefined,
+    pendingResponse: undefined as Promise<void> | undefined,
+    connectedUrls: [] as string[],
+    isWsFresh: false,
     interruptSessionParams: [] as { hostId?: string; sessionId: string }[],
     refreshSessionsParams: [] as SavedConfig[],
     refreshTrackerParams: [] as { trackerId: string }[],
+    reconnectCheckCount: 0,
     result: {
       data: { sessions: null, usage: { providers: [] } },
       success: true,
     } as ApiClientResult<MobileStateResponse>,
     setTrackerPausedParams: [] as { isAutoRefreshPaused: boolean; trackerId: string }[],
     triggerTrackerParams: [] as { trackerId: string }[],
+    wsStatus: 'IDLE',
+    wsStatusListeners: [] as ((status: string) => void)[],
+  }
+})
+
+vi.mock('@/business/service/ws-client-service', () => {
+  return {
+    WsClientService: class {
+      addMessageListener(): void {
+        return
+      }
+
+      connect(params: { url: string }): void {
+        commandMocks.connectedUrls.push(params.url)
+      }
+
+      disconnect(): void {
+        return
+      }
+
+      getStatus(): string {
+        return commandMocks.wsStatus
+      }
+
+      isConnectionFresh(): boolean {
+        return commandMocks.isWsFresh
+      }
+
+      onStatusChange(params: { listener: (status: string) => void }): void {
+        const { listener } = params
+        commandMocks.wsStatusListeners.push(listener)
+      }
+
+      reconnectIfStale(): void {
+        commandMocks.reconnectCheckCount += 1
+      }
+    },
   }
 })
 
 vi.mock('@/business/service/background-connection-service', () => {
   return {
     BackgroundConnectionService: class {
-      start(): Promise<void> {
-        return Promise.resolve()
+      async start(): Promise<void> {
+        await commandMocks.pendingBackgroundStart
+        commandMocks.isForegroundRunning = true
       }
 
       stop(): Promise<void> {
+        commandMocks.isForegroundRunning = false
+
         return Promise.resolve()
       }
     },
@@ -53,6 +102,10 @@ vi.mock('@/business/service/background-connection-service', () => {
 vi.mock('@/business/service/api-client-service', () => {
   return {
     ApiClientService: class {
+      resolveWsUrl(): string {
+        return 'ws://192.168.1.10:8787/ws'
+      }
+
       interruptSession(params: { hostId?: string; sessionId: string }): Promise<typeof commandMocks.result> {
         const { hostId, sessionId } = params
 
@@ -65,10 +118,17 @@ vi.mock('@/business/service/api-client-service', () => {
         return Promise.resolve(commandMocks.result)
       }
 
-      refreshSessions(params: { config: SavedConfig }): Promise<typeof commandMocks.result> {
-        commandMocks.refreshSessionsParams.push(params.config)
+      fetchHealth(): Promise<{ success: boolean }> {
+        commandMocks.healthRequestCount += 1
 
-        return Promise.resolve(commandMocks.result)
+        return Promise.resolve({ success: commandMocks.isHealthy })
+      }
+
+      async refreshSessions(params: { config: SavedConfig }): Promise<typeof commandMocks.result> {
+        commandMocks.refreshSessionsParams.push(params.config)
+        await commandMocks.pendingResponse
+
+        return commandMocks.result
       }
 
       refreshTracker(params: { trackerId: string }): Promise<typeof commandMocks.result> {
@@ -98,8 +158,10 @@ vi.mock('@/business/service/api-client-service', () => {
 vi.mock('@/business/service/connection-config-service', () => {
   return {
     connectionConfigService: {
-      loadConfig: () => {
-        return Promise.resolve(commandMocks.config)
+      loadConfig: async () => {
+        await commandMocks.pendingConfig
+
+        return commandMocks.config
       },
     },
   }
@@ -147,11 +209,22 @@ const usageWarningMessage: MobileUsageWarningMessage = {
 const resetCommandMocks = (params: { config?: { host: string; port: number; token: string } }): void => {
   const { config } = params
   commandMocks.config = config
+  commandMocks.connectedUrls = []
+  commandMocks.healthRequestCount = 0
+  commandMocks.isForegroundRunning = false
+  commandMocks.isHealthy = true
+  commandMocks.pendingBackgroundStart = undefined
+  commandMocks.pendingConfig = undefined
+  commandMocks.pendingResponse = undefined
+  commandMocks.isWsFresh = false
   commandMocks.interruptSessionParams = []
   commandMocks.refreshSessionsParams = []
   commandMocks.refreshTrackerParams = []
   commandMocks.setTrackerPausedParams = []
   commandMocks.triggerTrackerParams = []
+  commandMocks.reconnectCheckCount = 0
+  commandMocks.wsStatus = WsConnectionStatus.IDLE
+  commandMocks.wsStatusListeners = []
   commandMocks.result = {
     data: {
       sessions: null,
@@ -175,7 +248,7 @@ const resetCommandMocks = (params: { config?: { host: string; port: number; toke
 const resetStore = (): void => {
   useAppStateStore.setState({
     connectionStatus: WsConnectionStatus.IDLE,
-    lastHeartbeatAt: undefined,
+    finishedAtBySessionId: {},
     sessions: undefined,
     usage: undefined,
   })
@@ -244,6 +317,35 @@ const runRefreshSessionsScenario = async (params: {
   }
 }
 
+const runRefreshStateScenario = async (params: {
+  commandResult?: ApiClientResult<MobileStateResponse>
+  isHealthy?: boolean
+  isWsFresh: boolean
+}) => {
+  const { commandResult, isHealthy, isWsFresh } = params
+  resetCommandMocks({ config: savedConfig })
+  commandMocks.isHealthy = isHealthy ?? true
+  commandMocks.isWsFresh = isWsFresh
+  commandMocks.result = commandResult ?? {
+    data: {
+      sessions: { fetchedAt: 333, sessions: [], unreachableHosts: [] },
+      usage: { providers: [] },
+    },
+    success: true,
+  }
+
+  resetStore()
+  await new StateSyncService().refreshState()
+  const { sessions } = useAppStateStore.getState()
+
+  return {
+    connectCount: commandMocks.connectedUrls.length,
+    healthRequestCount: commandMocks.healthRequestCount,
+    refreshRequestCount: commandMocks.refreshSessionsParams.length,
+    sessionsFetchedAt: sessions?.fetchedAt ?? null,
+  }
+}
+
 const runTriggerScenario = async (params: {
   commandResult?: ApiClientResult<MobileStateResponse>
   config?: { host: string; port: number; token: string }
@@ -263,14 +365,265 @@ const runTriggerScenario = async (params: {
   return { triggerTrackerParams: commandMocks.triggerTrackerParams, usage: usage ?? null }
 }
 
+const recordStoreWrites = (): { statuses: string[]; unsubscribe: () => void } => {
+  const statuses: string[] = []
+  const unsubscribe = useAppStateStore.subscribe((state) => {
+    statuses.push(state.connectionStatus)
+  })
+
+  return { statuses, unsubscribe }
+}
+
+const emitWsStatus = (params: { status: WsConnectionStatus }): void => {
+  const { status } = params
+  commandMocks.wsStatus = status
+  commandMocks.wsStatusListeners.forEach((listener) => {
+    listener(status)
+  })
+}
+
+const createGate = (): { open: () => void; promise: Promise<void> } => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+
+  return {
+    open: () => {
+      resolve()
+    },
+    promise,
+  }
+}
+
+const flushPendingWork = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
+}
+
+const interruptConnection = async (params: { interruption: string; service: StateSyncService }): Promise<void> => {
+  const { interruption, service } = params
+
+  switch (interruption) {
+    case 'disconnect': {
+      service.disconnect()
+
+      return
+    }
+    case 'server-switch': {
+      await service.syncBySavedConfig()
+
+      return
+    }
+    default: {
+      return
+    }
+  }
+}
+
+const buildSessionsMessage = (params: { errorMessage?: string; status?: SessionStatusMapper }): MobileWsMessage => {
+  const { errorMessage, status } = params
+  const sessions = status === undefined ? [] : [{ ...sessionFinishedMessage.session, status }]
+
+  return { sessions: { errorMessage, fetchedAt: 1, sessions, unreachableHosts: [] }, type: 'sessions-snapshot' }
+}
+
 export const stateSyncContractHarness = {
+  finishTimesInBackground: (params: { statuses: SessionStatusMapper[] }) => {
+    const { statuses } = params
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(1_000)
+      resetCommandMocks({})
+      resetStore()
+      const service = new StateSyncService()
+      service.dispatchMessage({ message: buildSessionsMessage({ status: statuses[0] }) })
+      service.setAppActivity({ isAppActive: false })
+      statuses.slice(1).forEach((status) => {
+        vi.setSystemTime(Date.now() + 1_000)
+        service.dispatchMessage({ message: buildSessionsMessage({ status }) })
+      })
+      const heldFinishedAt = useAppStateStore.getState().finishedAtBySessionId
+      vi.setSystemTime(Date.now() + 1_200_000)
+      service.setAppActivity({ isAppActive: true })
+
+      return { finishedAtBySessionId: useAppStateStore.getState().finishedAtBySessionId, heldFinishedAt }
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+
+  finishTimesAfterErrorSnapshot: (params: { errorMessage: string }) => {
+    const { errorMessage } = params
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(1_000)
+      resetCommandMocks({})
+      resetStore()
+      const service = new StateSyncService()
+      service.dispatchMessage({ message: buildSessionsMessage({ status: SessionStatusMapper.BUSY }) })
+      service.dispatchMessage({ message: buildSessionsMessage({ errorMessage }) })
+      service.dispatchMessage({ message: { sessions: null, type: 'state', usage: { providers: [] } } })
+      vi.setSystemTime(2_000)
+      service.dispatchMessage({ message: buildSessionsMessage({ status: SessionStatusMapper.IDLE }) })
+      const stamped = useAppStateStore.getState().finishedAtBySessionId
+      vi.setSystemTime(3_000)
+      service.dispatchMessage({ message: buildSessionsMessage({ errorMessage }) })
+
+      return {
+        finishedAtBySessionId: stamped,
+        isKeptOnError: useAppStateStore.getState().finishedAtBySessionId === stamped,
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+
+  responseAfterInterruption: async (params: { interruption: string }) => {
+    const { interruption } = params
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    commandMocks.result = {
+      data: { sessions: { fetchedAt: 333, sessions: [], unreachableHosts: [] }, usage: { providers: [] } },
+      success: true,
+    }
+    const gate = createGate()
+    commandMocks.pendingResponse = gate.promise
+    const service = new StateSyncService()
+    const request = service.refreshSessions()
+    await flushPendingWork()
+    await interruptConnection({ interruption, service })
+    gate.open()
+    const snapshot = await request
+
+    return {
+      resolvedSessions: snapshot ?? null,
+      sessionsFetchedAt: useAppStateStore.getState().sessions?.fetchedAt ?? null,
+    }
+  },
+
+  refreshStateInterrupted: async (params: { interruption: string }) => {
+    const { interruption } = params
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    commandMocks.isWsFresh = true
+    commandMocks.result = { error: ApiClientErrorMapper.TIMEOUT, success: false }
+    const gate = createGate()
+    commandMocks.pendingResponse = gate.promise
+    const service = new StateSyncService()
+    const refresh = service.refreshState()
+    await flushPendingWork()
+    await interruptConnection({ interruption, service })
+    gate.open()
+    await refresh
+
+    return { connectCount: commandMocks.connectedUrls.length }
+  },
+
+  syncInterrupted: async (params: { interruption: string; pendingStep: string }) => {
+    const { interruption, pendingStep } = params
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    const gate = createGate()
+    if (pendingStep === 'config') {
+      commandMocks.pendingConfig = gate.promise
+    } else {
+      commandMocks.pendingBackgroundStart = gate.promise
+    }
+    const service = new StateSyncService()
+    const sync = service.syncBySavedConfig()
+    await flushPendingWork()
+    commandMocks.pendingConfig = undefined
+    commandMocks.pendingBackgroundStart = undefined
+    await interruptConnection({ interruption, service })
+    gate.open()
+    await sync
+
+    return {
+      connectCount: commandMocks.connectedUrls.length,
+      isForegroundRunning: commandMocks.isForegroundRunning,
+    }
+  },
+
+  refreshStateWhenUnreachable: async () => {
+    return await runRefreshStateScenario({ isHealthy: false, isWsFresh: true })
+  },
+
+  backgroundHoldsStateAndNotifiesAtOnce: (params: { messages: MobileWsMessage[] }) => {
+    const { messages } = params
+    resetCommandMocks({})
+    resetStore()
+    const service = new StateSyncService()
+    const forwardedTypes: string[] = []
+    service.addNotificationListener({
+      listener: (message) => {
+        forwardedTypes.push(message.type)
+      },
+    })
+    const { statuses, unsubscribe } = recordStoreWrites()
+    service.setAppActivity({ isAppActive: false })
+    service.setAppActivity({ isAppActive: false })
+    messages.forEach((message) => {
+      service.dispatchMessage({ message })
+    })
+    service.dispatchMessage({ message: sessionFinishedMessage })
+    const forwardedWhileInBackground = [...forwardedTypes]
+    const writeCountInBackground = statuses.length
+    service.setAppActivity({ isAppActive: true })
+    service.setAppActivity({ isAppActive: true })
+    unsubscribe()
+    const { sessions } = useAppStateStore.getState()
+
+    return {
+      forwardedWhileInBackground,
+      reconnectCheckCount: commandMocks.reconnectCheckCount,
+      sessionsFetchedAt: sessions?.fetchedAt ?? null,
+      writeCount: statuses.length,
+      writeCountInBackground,
+    }
+  },
+
+  resumeWithoutChange: (params: { messages: MobileWsMessage[] }) => {
+    const { messages } = params
+    resetCommandMocks({})
+    resetStore()
+    const service = new StateSyncService()
+    messages.forEach((message) => {
+      service.dispatchMessage({ message })
+    })
+    const { statuses, unsubscribe } = recordStoreWrites()
+    service.setAppActivity({ isAppActive: false })
+    messages.forEach((message) => {
+      service.dispatchMessage({ message })
+    })
+    service.setAppActivity({ isAppActive: true })
+    unsubscribe()
+
+    return { writeCount: statuses.length }
+  },
+
+  resumeWithCurrentStatus: async () => {
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    const service = new StateSyncService()
+    await service.syncBySavedConfig()
+    emitWsStatus({ status: WsConnectionStatus.OPEN })
+    const { statuses, unsubscribe } = recordStoreWrites()
+    service.setAppActivity({ isAppActive: false })
+    emitWsStatus({ status: WsConnectionStatus.CLOSED })
+    await service.refreshSessions()
+    emitWsStatus({ status: WsConnectionStatus.CONNECTING })
+    const writeCountInBackground = statuses.length
+    service.setAppActivity({ isAppActive: true })
+    unsubscribe()
+
+    return { statuses, writeCountInBackground }
+  },
+
   dispatchAppliesToStoreAndForwardsNotifications: () => {
     const service = new StateSyncService()
-    useAppStateStore.setState({
-      connectionStatus: WsConnectionStatus.IDLE,
-      lastHeartbeatAt: undefined,
-      sessions: undefined,
-      usage: undefined,
+    resetStore()
+    const writtenStates: object[] = []
+    const unsubscribe = useAppStateStore.subscribe((state) => {
+      writtenStates.push(state)
     })
     const forwardedTypes: string[] = []
     service.addNotificationListener({
@@ -282,15 +635,34 @@ export const stateSyncContractHarness = {
     service.dispatchMessage({ message: sessionFinishedMessage })
     service.dispatchMessage({ message: sessionWaitingMessage })
     service.dispatchMessage({ message: usageWarningMessage })
-    const { connectionStatus, lastHeartbeatAt, sessions, usage } = useAppStateStore.getState()
+    unsubscribe()
+    const { connectionStatus, sessions, usage } = useAppStateStore.getState()
 
     return {
       connectionStatus,
       forwardedTypes,
-      lastHeartbeatAt,
       sessions: sessions ?? null,
+      storeWriteCount: writtenStates.length,
       usage: usage ?? null,
     }
+  },
+
+  dispatchRepeatedMessages: (params: { messages: MobileWsMessage[] }) => {
+    const { messages } = params
+    const service = new StateSyncService()
+    resetStore()
+    const writes: string[] = []
+    const unsubscribe = useAppStateStore.subscribe((nextState, previousState) => {
+      const isSessionsReplaced = nextState.sessions !== previousState.sessions
+      const isUsageReplaced = nextState.usage !== previousState.usage
+      writes.push(`sessions:${isSessionsReplaced} usage:${isUsageReplaced}`)
+    })
+    messages.forEach((message) => {
+      service.dispatchMessage({ message })
+    })
+    unsubscribe()
+
+    return { writes }
   },
 
   interruptSessionWhenDispatched: async (params: { sessionId: string }) => {
@@ -334,6 +706,34 @@ export const stateSyncContractHarness = {
 
   refreshSessionsWhenNoConfig: async () => {
     return await runRefreshSessionsScenario({})
+  },
+
+  refreshStateWhenFailed: async () => {
+    return await runRefreshStateScenario({
+      commandResult: { error: ApiClientErrorMapper.TIMEOUT, success: false },
+      isWsFresh: true,
+    })
+  },
+
+  refreshStateWhenFresh: async () => {
+    return await runRefreshStateScenario({ isWsFresh: true })
+  },
+
+  refreshStateWhenNotFresh: async () => {
+    return await runRefreshStateScenario({ isWsFresh: false })
+  },
+
+  syncConnectsWithoutHttpRequest: async () => {
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    await new StateSyncService().syncBySavedConfig()
+    const { usage } = useAppStateStore.getState()
+
+    return {
+      connectedUrls: commandMocks.connectedUrls,
+      refreshRequestCount: commandMocks.refreshSessionsParams.length,
+      usage: usage ?? null,
+    }
   },
 
   refreshTrackerWhenDispatched: async (params: { trackerId: string }) => {
@@ -380,6 +780,17 @@ export const stateSyncContractHarness = {
     const { message, state } = params
 
     return new StateSyncService().resolveNextState({ message, state })
+  },
+
+  resolveNextStateReferences: (params: { message: MobileWsMessage; state: AppStateModel }) => {
+    const { message, state } = params
+    const nextState = new StateSyncService().resolveNextState({ message, state })
+
+    return {
+      isSameSessions: nextState.sessions === state.sessions,
+      isSameState: nextState === state,
+      isSameUsage: nextState.usage === state.usage,
+    }
   },
 
   setTrackerPausedWhenDispatched: async (params: { isAutoRefreshPaused: boolean; trackerId: string }) => {

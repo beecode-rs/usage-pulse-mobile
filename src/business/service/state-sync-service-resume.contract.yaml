@@ -1,0 +1,15 @@
+# StateSyncService with the real WsClientService over a fake WebSocket: a
+# notification still queued on the socket replaced by a stale resume reaches
+# the notification listeners.
+subject: stateSyncResumeContractHarness
+module: ./__tests__/_state-sync-resume-contract-harness.js
+subjectType: function
+methods:
+  notifiesLateMessageAfterStaleResume:
+    terms:
+      - params:
+          - sessionId: session-7
+        result:
+          notifiedSessionIds:
+            - session-7
+          socketCount: 2

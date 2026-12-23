@@ -16,26 +16,18 @@ git remote add github git@github.com:beecode-rs/usage-pulse-mobile.git
 
 ## iOS build runner
 
-The iOS job runs on a self-hosted Mac (label `usage-pulse-mac`), not on a
-GitHub-hosted runner. A runner registered to one repository does not pick up
-jobs from another, so this repository has its own runner folder.
-
-Register it once (Xcode and CocoaPods required): in the repository, open
-Settings, Actions, Runners, New self-hosted runner, follow the macOS arm64
-steps in `~/actions-runner-usage-pulse`, and give it the label
-`usage-pulse-mac`.
-
-The runner is not installed as a service, so start it before releasing and
-stop it with `Ctrl+C` once the run finishes:
+The iOS job runs on the organization's self-hosted Mac (label `beecode-mac`),
+shared by the `beecode-rs` apps. Start it before releasing and stop it with
+`Ctrl+C` once the runs finish:
 
 ```bash
-cd ~/actions-runner-usage-pulse && ./run.sh
+cd ~/actions-runner && ./run.sh
 ```
 
-If the runner is offline, the iOS job stays queued until it comes online
-(GitHub cancels it after 24 hours). To build without the Mac, run the workflow
-manually and pick a hosted label in the `ios_runner` input; tag pushes always
-use `usage-pulse-mac`.
+It runs one job at a time. While it is offline the job stays queued (GitHub
+cancels it after 24 hours). To build without the Mac, run the workflow manually
+and pick a hosted label in the `ios_runner` input; tag pushes always use
+`beecode-mac`.
 
 ## One-time Android signing setup
 

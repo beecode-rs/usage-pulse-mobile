@@ -14,6 +14,29 @@ The script pushes to the `github` remote when one exists, otherwise `origin`. If
 git remote add github git@github.com:beecode-rs/usage-pulse-mobile.git
 ```
 
+## iOS build runner
+
+The iOS job runs on a self-hosted Mac (label `usage-pulse-mac`), not on a
+GitHub-hosted runner. A runner registered to one repository does not pick up
+jobs from another, so this repository has its own runner folder.
+
+Register it once (Xcode and CocoaPods required): in the repository, open
+Settings, Actions, Runners, New self-hosted runner, follow the macOS arm64
+steps in `~/actions-runner-usage-pulse`, and give it the label
+`usage-pulse-mac`.
+
+The runner is not installed as a service, so start it before releasing and
+stop it with `Ctrl+C` once the run finishes:
+
+```bash
+cd ~/actions-runner-usage-pulse && ./run.sh
+```
+
+If the runner is offline, the iOS job stays queued until it comes online
+(GitHub cancels it after 24 hours). To build without the Mac, run the workflow
+manually and pick a hosted label in the `ios_runner` input; tag pushes always
+use `usage-pulse-mac`.
+
 ## One-time Android signing setup
 
 The keystore is **not** generated in CI. The workflow only decodes the

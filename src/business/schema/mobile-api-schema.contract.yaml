@@ -7,7 +7,7 @@
 # discriminated union on `type`: each of the six variants parses from its JSON
 # form (state carries usage plus sessions, with sessions null before the first
 # sessions poll completes; usage-warning carries either the percent pair for
-# the two percent reasons or errorMessage for provider-error). Anything else
+# the three percent reasons or errorMessage for provider-error). Anything else
 # fails: an unknown type never matches a discriminator literal, a missing
 # required section fails, a wrong primitive for `at` fails, and enum fields
 # (session status, warning reason) reject values outside the enums. Sessions
@@ -299,6 +299,26 @@ methods:
               reason: provider-error
               trackerId: tracker-2
               trackerName: z.ai
+          success: true
+      # --- usage-warning variant, usage-reset carries the new percent ---
+      - params:
+          - message:
+              type: usage-warning
+              warning:
+                reason: usage-reset
+                trackerId: tracker-1
+                trackerName: Claude
+                usedPercent: 5
+                windowLabel: 5-hour window
+        result:
+          data:
+            type: usage-warning
+            warning:
+              reason: usage-reset
+              trackerId: tracker-1
+              trackerName: Claude
+              usedPercent: 5
+              windowLabel: 5-hour window
           success: true
       # --- heartbeat variant ---
       - params:

@@ -35,6 +35,7 @@ export const notificationMappingUtil = {
         const { reason } = message.warning
         return {
           body: notificationMappingUtil.resolveWarningBody({ warning: message.warning }),
+          soundId: notificationMappingUtil.resolveWarningSoundId({ reason }),
           title: notificationMappingUtil.resolveWarningTitle({ reason }),
         }
       }
@@ -65,7 +66,8 @@ export const notificationMappingUtil = {
 
     switch (warning.reason) {
       case UsageWarningReason.HIGH_USAGE:
-      case UsageWarningReason.LIMIT_REACHED: {
+      case UsageWarningReason.LIMIT_REACHED:
+      case UsageWarningReason.USAGE_RESET: {
         return `${warning.trackerName} · ${warning.windowLabel ?? ''} ${String(warning.usedPercent ?? 0)}%`
       }
       case UsageWarningReason.PROVIDER_ERROR: {
@@ -75,6 +77,16 @@ export const notificationMappingUtil = {
         throw new Error('unsupported usage warning reason')
       }
     }
+  },
+
+  resolveWarningSoundId: (params: { reason: UsageWarningReason }): SoundNameMapper | undefined => {
+    const { reason } = params
+
+    if (reason !== UsageWarningReason.USAGE_RESET) {
+      return undefined
+    }
+
+    return constant.notificationSound.usageResetSoundId
   },
 
   resolveWarningTitle: (params: { reason: UsageWarningReason }): string => {
@@ -89,6 +101,9 @@ export const notificationMappingUtil = {
       }
       case UsageWarningReason.PROVIDER_ERROR: {
         return 'Provider error'
+      }
+      case UsageWarningReason.USAGE_RESET: {
+        return 'Usage reset'
       }
       default: {
         throw new Error('unsupported usage warning reason')

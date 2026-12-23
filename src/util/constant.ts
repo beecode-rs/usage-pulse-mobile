@@ -73,6 +73,7 @@ export const constant = {
     ],
     storageKey: 'usage-pulse-mobile.notification-sound-config',
     systemDefaultAndroidUri: 'content://settings/system/notification_sound',
+    usageResetSoundId: SoundNameMapper.FANFARE,
   },
   serverList: {
     storageKey: 'usage-pulse-mobile.server-list',

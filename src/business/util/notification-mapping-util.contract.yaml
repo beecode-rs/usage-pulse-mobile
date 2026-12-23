@@ -9,9 +9,10 @@
 # waiting accent color so it stands out. Both
 # carry the session id so the presenter can replace the session's previous
 # notification; a usage warning is titled by its reason (High usage /
-# Limit reached / Provider error) with a body of "tracker . window percent%"
-# for the two percent reasons and the provider error message otherwise, and
-# carries no session id. Every other message type carries nothing worth
+# Limit reached / Provider error / Usage reset) with a body of
+# "tracker . window percent%" for the percent reasons and the provider error
+# message otherwise, and carries no session id. Only a usage reset plays its
+# own fixed sound (fanfare, as on the desktop); the others play the default. Every other message type carries nothing worth
 # notifying about and maps to undefined.
 subject: notificationMappingUtil
 module: ./notification-mapping-util.js
@@ -109,6 +110,20 @@ methods:
         result:
           body: z.ai · Weekly window 96%
           title: Limit reached
+      # A reset limit names the tracker, window and new percent, with its sound.
+      - params:
+          - message:
+              type: usage-warning
+              warning:
+                reason: usage-reset
+                trackerId: claude
+                trackerName: Claude
+                usedPercent: 5
+                windowLabel: 5-hour window
+        result:
+          body: Claude · 5-hour window 5%
+          soundId: fanfare
+          title: Usage reset
       # A provider error surfaces the desktop's error message as the body.
       - params:
           - message:

@@ -21,7 +21,7 @@
 Usage Pulse Mobile is a small Expo (React Native) companion app for [Usage Pulse](https://github.com/beecode-rs/usage-pulse), the Electron desktop app that tracks Claude and z.ai usage limits and running Claude Code and OpenCode sessions. The phone connects to the desktop over your VPN and mirrors its dashboard on the go. It does 3 things:
 
 - **Dashboard** — shows the same live data as the desktop app: one usage card per tracker plus live session rows.
-- **Notifications** — fires local alerts when a session finishes, a session starts waiting for your input, or a usage warning occurs.
+- **Notifications** — fires local alerts when a session finishes, a session starts waiting for your input, a usage warning occurs, or a usage limit is reset.
 - **Sounds** — picks a notification sound per event (session finished, session waiting), from silent to system default to built-in sounds.
 
 Besides mirroring, the app sends a few tracker commands to the desktop: trigger a fresh 5-hour window, refresh now, and pause or resume auto-refresh. It can also refresh a session row on demand and stop an OpenCode session that is stuck.
@@ -47,7 +47,7 @@ The titles link to each feature's section in [resource/docs/features.md](resourc
 - **Dashboard** — one usage card per tracker plus live session rows, kept current over the VPN connection.
 - **Tracker commands**: trigger a fresh 5-hour window, refresh now, or pause and resume auto-refresh, from each usage card's menu.
 - **Session refresh** - a refresh button on each session row re-reads that session right away; when an OpenCode session is still working or waiting but has had no activity for 30 minutes, it asks first and then stops the session on its host.
-- **Notifications** — local alerts when a session finishes, a session starts waiting for your input, a usage window crosses 85% (high usage) or 95% (limit reached), or a tracker enters an error state.
+- **Notifications** — local alerts when a session finishes, a session starts waiting for your input, a usage window crosses 85% (high usage) or 95% (limit reached), a usage limit is reset, or a tracker enters an error state.
 - **Sounds** — a notification sound per event (session finished, session waiting), with silent and system-default options.
 - **Connection settings** — host, port, and pairing token, with a one-tap test that reports exactly what is wrong.
 - **Theme** — light, dark, or follows the system setting.

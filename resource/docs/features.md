@@ -54,8 +54,9 @@ without the routes ignores the commands.
 
 When a session finishes (transitions from BUSY or WAITING to IDLE), a session
 starts waiting for your input, a usage window crosses the 85% (high usage) or
-95% (limit reached) threshold upward, or a tracker enters an error state, the
-app shows a local notification. On Android these use the `usage-pulse-alerts`
+95% (limit reached) threshold upward, a usage limit is reset (a window reads
+lower than before), or a tracker enters an error state, the app shows a local
+notification. On Android these use the `usage-pulse-alerts`
 channel, or a per-sound channel when a custom notification sound is
 configured (see [Sounds](#sounds) below).
 
@@ -74,7 +75,8 @@ Each notification event has its own sound setting — one for session finished,
 one for session waiting. The options are System default, None (silent), and
 six bundled `.wav` sounds: Beep, Chime, Ding, Fanfare, Ping, and Success.
 Tapping an option in settings previews the sound. Defaults are Success for
-session finished and Chime for session waiting.
+session finished and Chime for session waiting. The usage reset notification
+always plays Fanfare, the same sound as on the desktop.
 
 On Android, notifications without a custom sound use the "Usage Pulse alerts"
 channel (`usage-pulse-alerts`); each custom sound gets its own channel

@@ -6,6 +6,7 @@ import { useTheme } from '@/business/hook/use-theme'
 import { type SessionInfo } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { SessionFinishedPulse } from '@/ui-component/dashboard/session-finished-pulse'
+import { SessionFocusButton } from '@/ui-component/dashboard/session-focus-button'
 import { SessionOriginIcon } from '@/ui-component/dashboard/session-origin-icon'
 import { SessionProviderBadge } from '@/ui-component/dashboard/session-provider-badge'
 import { SessionRefreshButton } from '@/ui-component/dashboard/session-refresh-button'
@@ -14,6 +15,7 @@ import { SessionStatusDot } from '@/ui-component/dashboard/session-status-dot'
 import { SessionSubagentsSection } from '@/ui-component/dashboard/session-subagents-section'
 import { SessionWaitingPulse } from '@/ui-component/dashboard/session-waiting-pulse'
 import { constant } from '@/util/constant'
+import { relayLinkUtil } from '@/util/relay-link-util'
 import { sessionFinishedPulseUtil } from '@/util/session-finished-pulse-util'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
 
@@ -40,6 +42,7 @@ export const SessionRow = (props: {
   isRefreshing: boolean
   isSubagentsExpanded: boolean
   nowMs: number
+  onFocus: (params: { relayLink: string | undefined }) => void
   onRefresh: () => void
   onToggleSubagents: () => void
   pulseMs: number
@@ -51,6 +54,7 @@ export const SessionRow = (props: {
     isRefreshing,
     isSubagentsExpanded,
     nowMs,
+    onFocus,
     onRefresh,
     onToggleSubagents,
     pulseMs,
@@ -84,6 +88,11 @@ export const SessionRow = (props: {
 
   const isFinished = sessionFinishedPulseUtil.isPulsing({ finishedAtMs, nowMs: effectiveNowMs, pulseMs })
   const statusColor = sessionPresentationUtil.resolveStatusColor({ isFinished, status: session.status, theme })
+  const relayLink = relayLinkUtil.resolveRelayLink({
+    cwd: session.cwd,
+    machineHostname: session.machineHostname,
+    pid: session.pid,
+  })
 
   const renderMeta = (): ReactElement | null => {
     if (session.transcript === undefined) {
@@ -134,11 +143,19 @@ export const SessionRow = (props: {
               </View>
             )}
           </View>
-          <SessionRefreshButton
-            isRefreshing={isRefreshing}
-            label={`Refresh ${sessionPresentationUtil.resolveSessionTitleLabel({ session })}`}
-            onPress={onRefresh}
-          />
+          <View style={styles.actionsWrap}>
+            <SessionRefreshButton
+              isRefreshing={isRefreshing}
+              label={`Refresh ${sessionPresentationUtil.resolveSessionTitleLabel({ session })}`}
+              onPress={onRefresh}
+            />
+            <SessionFocusButton
+              label={`Open ${sessionPresentationUtil.resolveSessionTitleLabel({ session })} in Relay`}
+              onPress={() => {
+                onFocus({ relayLink })
+              }}
+            />
+          </View>
         </View>
         <View style={styles.metaRow}>
           <SessionProviderBadge provider={session.provider} />
@@ -171,6 +188,12 @@ export const SessionRow = (props: {
 const createStyles = (params: { theme: ThemePalette }) => {
   const { theme } = params
   return StyleSheet.create({
+    actionsWrap: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      flexShrink: 0,
+      gap: 8,
+    },
     chip: {
       alignItems: 'center',
       backgroundColor: theme.track,

@@ -55,6 +55,13 @@ vi.mock('react-native', () => {
   }
 })
 
+const readDataString = (params: { content: { data?: Record<string, unknown> }; key: string }): string | null => {
+  const { content, key } = params
+  const value = content.data?.[key]
+
+  return typeof value === 'string' ? value : null
+}
+
 export const notificationServiceContractHarness = {
   presentOnAndroidRoutesSoundToItsChannel: async () => {
     tray.contentById.clear()
@@ -223,6 +230,40 @@ export const notificationServiceContractHarness = {
     return {
       titles: [...tray.contentById.values()].map((content) => {
         return content.title
+      }),
+    }
+  },
+
+  presentCarriesRelayLinkBesideSessionId: async () => {
+    tray.contentById.clear()
+    tray.counter = 0
+    tray.isPermissionGranted = true
+    const service = new NotificationService()
+    await service.presentNotification({
+      body: 'finished-with-link',
+      relayLink: 'relay://?hostname=mbp.local&pid=4242',
+      sessionId: 'session-1',
+      title: '✅ Finished',
+    })
+    await service.presentNotification({ body: 'finished-without-link', sessionId: 'session-2', title: '✅ Finished' })
+    await service.presentNotification({
+      body: 'link-without-session',
+      relayLink: 'relay://?hostname=mbp.local&pid=4242',
+      title: '✅ Finished',
+    })
+    await service.presentNotification({ body: 'Claude · 5-hour window 90%', title: 'High usage' })
+    return {
+      bodies: [...tray.contentById.values()].map((content) => {
+        return content.body
+      }),
+      dataKeys: [...tray.contentById.values()].map((content) => {
+        return Object.keys(content.data ?? {}).sort()
+      }),
+      relayLinks: [...tray.contentById.values()].map((content) => {
+        return readDataString({ content, key: 'relayLink' })
+      }),
+      sessionIds: [...tray.contentById.values()].map((content) => {
+        return readDataString({ content, key: 'sessionId' })
       }),
     }
   },

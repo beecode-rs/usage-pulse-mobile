@@ -1,0 +1,66 @@
+# Contract for notificationResponseUtil. resolveRelayLink reads the relay link
+# a notification response carries: a tap on the notification (the default
+# action of expo-notifications) answers data.relayLink when it is a non-empty
+# string. Any other action (a category button) answers undefined whatever the
+# data holds, and so does a missing, empty or non-string relayLink. The
+# harness mocks expo-notifications with its default action identifier, wraps
+# each term's data in a notification response and marks its action as the
+# default one (isDefaultAction) or as a category action.
+subject: notificationResponseUtilContractHarness
+module: ./__tests__/_notification-response-util-contract-harness.js
+subjectType: function
+methods:
+  resolveRelayLink:
+    terms:
+      # A tap on a session notification answers its relay link; the other
+      # data entries beside it are left alone.
+      - params:
+          - data:
+              relayLink: 'relay://?hostname=mbp.local&pid=4242'
+              sessionId: session-1
+            isDefaultAction: true
+        result: 'relay://?hostname=mbp.local&pid=4242'
+      # A category action button is not a tap on the session: nothing to open,
+      # however complete the data is.
+      - params:
+          - data:
+              relayLink: 'relay://?hostname=mbp.local&pid=4242'
+            isDefaultAction: false
+        result: !undefined
+      # A notification scheduled without the link (a usage warning, or a
+      # session whose machine is unknown) has nothing to open.
+      - params:
+          - data:
+              sessionId: session-1
+            isDefaultAction: true
+        result: !undefined
+      # A notification scheduled without any data at all.
+      - params:
+          - isDefaultAction: true
+        result: !undefined
+      # An empty link is no link.
+      - params:
+          - data:
+              relayLink: ''
+            isDefaultAction: true
+        result: !undefined
+      # A non-string value is no link either: a number...
+      - params:
+          - data:
+              relayLink: 4242
+            isDefaultAction: true
+        result: !undefined
+      # ...null...
+      - params:
+          - data:
+              relayLink: null
+            isDefaultAction: true
+        result: !undefined
+      # ...or a nested object.
+      - params:
+          - data:
+              relayLink:
+                hostname: mbp.local
+                pid: 4242
+            isDefaultAction: true
+        result: !undefined

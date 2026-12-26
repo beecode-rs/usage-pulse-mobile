@@ -4,6 +4,7 @@ import { type LocalNotificationModel } from '@/business/model/local-notification
 import { type NotificationSoundConfig } from '@/business/model/notification-sound-config-model'
 import { type SessionInfo } from '@/business/model/session-model'
 import { constant } from '@/util/constant'
+import { relayLinkUtil } from '@/util/relay-link-util'
 import { sessionPresentationUtil } from '@/util/session-presentation-util'
 
 export const notificationMappingUtil = {
@@ -52,13 +53,22 @@ export const notificationMappingUtil = {
   }): LocalNotificationModel => {
     const { session, soundId, title } = params
     const sessionTitleLabel = sessionPresentationUtil.resolveSessionTitleLabel({ session })
-
-    return {
+    const relayLink = relayLinkUtil.resolveRelayLink({
+      cwd: session.cwd,
+      machineHostname: session.machineHostname,
+      pid: session.pid,
+    })
+    const notification: LocalNotificationModel = {
       body: `${sessionTitleLabel}\n${session.cwd}`,
       sessionId: session.sessionId,
       soundId,
       title,
     }
+
+    if (relayLink === undefined) {
+      return notification
+    }
+    return { ...notification, relayLink }
   },
 
   resolveWarningBody: (params: { warning: UsageWarning }): string => {

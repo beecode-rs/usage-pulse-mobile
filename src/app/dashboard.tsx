@@ -9,6 +9,7 @@ import { useTheme } from '@/business/hook/use-theme'
 import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { type ProviderSnapshot } from '@/business/model/usage-model'
+import { relayLinkFocusService } from '@/business/service/relay-link-focus-service'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
 import { useAppActivityStore } from '@/business/store/app-activity-store'
 import { useAppStateStore } from '@/business/store/app-state-store'
@@ -274,6 +275,9 @@ export default function DashboardScreen(): ReactElement {
         isSubagentsExpanded={expandedSubagentSessionKeys.includes(sessionKey)}
         key={sessionKey}
         nowMs={nowMs}
+        onFocus={({ relayLink }) => {
+          void relayLinkFocusService.openSessionInRelay({ relayLink })
+        }}
         onRefresh={() => {
           handleSessionRefresh({ session })
         }}

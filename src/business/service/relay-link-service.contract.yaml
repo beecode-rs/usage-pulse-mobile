@@ -1,0 +1,73 @@
+# Contract for RelayLinkService, which hands a relay deep link to the operating
+# system through expo-linking. openRelayLink first asks canOpenURL: a false
+# answer means no app is registered for the relay scheme, so Relay is not
+# installed, the outcome is not-installed and openURL is never called.
+# Otherwise the link is opened: openURL resolving answers opened, openURL
+# rejecting (no app registered, or the user cancelled the system dialog)
+# answers failed. A canOpenURL that rejects (Android without the queries
+# block, iOS without the scheme declared) could not check, which is no proof
+# that Relay is missing, so the link is still attempted and the outcome
+# follows openURL alone. Both calls receive the arrival URL: the link as
+# given, with the at timestamp added in front of its cwd by
+# relayLinkUtil.resolveArrivalUrl, so Relay treats a second press on the same
+# session as a new arrival. The harness mocks expo-linking, freezes the clock
+# at 1700000000000 and reports, beside the outcome, the url each of the two
+# calls received.
+subject: relayLinkServiceContractHarness
+module: ./__tests__/_relay-link-service-contract-harness.js
+subjectType: function
+methods:
+  openWhenInstalled:
+    terms:
+      # Relay is installed: the arrival link is checked, then opened. A link
+      # without a cwd ends with the timestamp.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          outcome: opened
+  openWhenInstalledWithCwd:
+    terms:
+      # The timestamp sits in front of the cwd, the parameter a mangled
+      # folder path can cut short, so every arrival stays a distinct link.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000&cwd=%2Fhome%2Fmilos%2Fmy%20app']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000&cwd=%2Fhome%2Fmilos%2Fmy%20app']
+          outcome: opened
+  openWhenNotInstalled:
+    terms:
+      # Nothing can open the relay scheme: Relay is not installed, and openURL
+      # is never called.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: []
+          outcome: not-installed
+  openWhenOpenRejects:
+    terms:
+      # Opening fails after the check passed (the user cancelled the system
+      # dialog): failed, so the caller offers to try again.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          outcome: failed
+  openWhenCanOpenRejects:
+    terms:
+      # A canOpenURL that could not check is no proof that Relay is missing:
+      # the link is still opened and answers opened.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          outcome: opened
+  openWhenCanOpenRejectsAndOpenRejects:
+    terms:
+      # When that attempt rejects too, the outcome is failed, never
+      # not-installed: the service did not establish that Relay is missing.
+      - params: []
+        result:
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          outcome: failed

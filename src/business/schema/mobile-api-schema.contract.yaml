@@ -1,9 +1,14 @@
 # Contract for the mobile API zod schemas: the hand-maintained mirror of the
 # desktop wire contract (../usage-pulse src/shared/business/model/mobile-api-model.ts
 # and src/main/business/schema/mobile-api-schema.ts; keep in sync manually).
-# Every method wraps safeParse and returns { data, success: true } with the
-# parsed value or { success: false }, so the terms pin both acceptance of each
-# JSON form and rejection of wrong shapes. The ws message schema is a
+# Every method wraps safeParse and returns the parsed value or { success:
+# false }, so the terms pin both acceptance of each JSON form and rejection of
+# wrong shapes. The plain methods return the parsed value as { data, success:
+# true }, which pins every top-level key only: the runner serializes a result
+# with its own top-level keys, so a nested object (a session inside data)
+# compares as an empty object. A nested field is proven by a Json method
+# (parseWsMessageJson, parseStateResponseJson), whose dataJson is the
+# key-sorted JSON of the parsed value. The ws message schema is a
 # discriminated union on `type`: each of the six variants parses from its JSON
 # form (state carries usage plus sessions, with sessions null before the first
 # sessions poll completes; usage-warning carries either the percent pair for
@@ -434,6 +439,26 @@ methods:
               type: sessions-snapshot
         result:
           dataJson: '{"sessions":{"fetchedAt":1797090000001,"sessions":[{"cwd":"/home/user/project","kind":"interactive","name":"fix-login","ownStatus":"busy","pid":4242,"provider":"claude-code","sessionId":"session-1","startedAt":1699999000000,"status":"waiting","subagents":[{"agent":"ts-tester","model":"claude-sonnet-4-20250514","name":"Run contract tests","sessionId":"agent-1","startedAt":1699999000001,"status":"waiting"}]}],"unreachableHosts":[]},"type":"sessions-snapshot"}'
+          success: true
+      # --- session-finished variant carrying the machine hostname the phone
+      # needs to deep-link into Relay: the field survives the parse, which only
+      # the key-sorted JSON shows (under parseWsMessage the runner would
+      # compare the nested session as an empty object). An older desktop omits
+      # the field. ---
+      - params:
+          - message:
+              session:
+                cwd: /Users/milos/code/usage-pulse
+                kind: interactive
+                machineHostname: mbp.local
+                name: fix-login
+                pid: 4242
+                sessionId: session-3
+                startedAt: 1699998000000
+                status: idle
+              type: session-finished
+        result:
+          dataJson: '{"session":{"cwd":"/Users/milos/code/usage-pulse","kind":"interactive","machineHostname":"mbp.local","name":"fix-login","pid":4242,"provider":"claude-code","sessionId":"session-3","startedAt":1699998000000,"status":"idle"},"type":"session-finished"}'
           success: true
       # A subagent status outside the enum fails.
       - params:

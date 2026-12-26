@@ -75,6 +75,14 @@ export const constant = {
     systemDefaultAndroidUri: 'content://settings/system/notification_sound',
     usageResetSoundId: SoundNameMapper.FANFARE,
   },
+  relay: {
+    arrivalParam: 'at',
+    cwdParam: 'cwd',
+    hostnameParam: 'hostname',
+    installUrl: 'https://github.com/beecode-rs/relay/releases',
+    pidParam: 'pid',
+    scheme: 'relay',
+  },
   serverList: {
     storageKey: 'usage-pulse-mobile.server-list',
   },

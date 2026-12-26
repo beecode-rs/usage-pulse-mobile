@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native'
 
 import { useAppActivityBootstrap } from '@/business/hook/use-app-activity-bootstrap'
 import { useNetworkChangeBootstrap } from '@/business/hook/use-network-change-bootstrap'
+import { useNotificationResponseBootstrap } from '@/business/hook/use-notification-response-bootstrap'
 import { useNotificationSoundBootstrap } from '@/business/hook/use-notification-sound-bootstrap'
 import { useThemeBootstrap } from '@/business/hook/use-theme-bootstrap'
 import { useThemeMode } from '@/business/hook/use-theme-mode'
@@ -30,6 +31,7 @@ export default function AppLayout() {
   useNetworkChangeBootstrap()
   useThemeBootstrap()
   useNotificationSoundBootstrap()
+  useNotificationResponseBootstrap()
   useUpdateCheckBootstrap()
   const { mode } = useThemeMode()
   const systemScheme = useColorScheme()

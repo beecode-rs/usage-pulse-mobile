@@ -6,8 +6,11 @@
 # session stays presented, and the replacement survives a recreated service
 # (an app restart). Usage warnings carry no session id, get a fresh
 # identifier, and never replace anything; a denied permission schedules
-# nothing. The harness mocks expo-notifications with an in-memory tray keyed
-# by identifier, cleared per scenario.
+# nothing. The data scheduled with a session notification carries the relay
+# link beside the session id when the model has one, so a tap can open Relay
+# at the session; a model without a link gets no relayLink key. The harness
+# mocks expo-notifications with an in-memory tray keyed by identifier, cleared
+# per scenario.
 subject: notificationServiceContractHarness
 module: ./__tests__/_notification-service-contract-harness.js
 subjectType: function
@@ -89,3 +92,19 @@ methods:
       - params: []
         result:
           bodies: []
+  presentCarriesRelayLinkBesideSessionId:
+    terms:
+      # In tray order: a model with a link and a session id schedules both as
+      # data; a model without a link has no relayLink key; a model with a link
+      # but no session id still carries the link; a usage warning schedules no
+      # data at all.
+      - params: []
+        result:
+          bodies: [finished-with-link, finished-without-link, link-without-session, 'Claude · 5-hour window 90%']
+          dataKeys:
+            - [relayLink, sessionId]
+            - [sessionId]
+            - [relayLink]
+            - []
+          relayLinks: ['relay://?hostname=mbp.local&pid=4242', null, 'relay://?hostname=mbp.local&pid=4242', null]
+          sessionIds: [session-1, session-2, null, null]

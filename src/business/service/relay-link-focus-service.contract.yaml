@@ -1,0 +1,70 @@
+# Contract for relayLinkFocusService, the entry point behind the target button
+# of a session block. openSessionInRelay hands the relay link of the session to
+# Relay and tells the user what came of it. Without a link, which is what an
+# older desktop app leaves behind because it reports no machine, nothing is
+# opened: one alert says Relay cannot locate the session yet, with a single OK
+# button, and neither linking call is made. With a link the behaviour is the
+# one the dashboard had before: RelayLinkService opens the arrival link and
+# relayLinkPromptUtil presents the outcome, so an installed Relay raises no
+# alert, a missing Relay raises the install prompt and a rejected open raises
+# the retry alert. The harness mocks the Alert of react-native and the two
+# calls of expo-linking, freezes the clock at 1700000000000 and reports the
+# alert raised (count, title, message, button texts) and the url each of the
+# two linking calls received.
+subject: relayLinkFocusServiceContractHarness
+module: ./__tests__/relay-link-focus-service-contract-harness.js
+subjectType: function
+methods:
+  openWhenInstalled:
+    terms:
+      # No link to open: the user is told why, and nothing reaches the system.
+      - params:
+          - relayLink: !undefined
+        result:
+          alertCount: 1
+          alertMessage: Relay cannot locate this session yet. It needs the machine it runs on, which an up-to-date Usage Pulse desktop app reports.
+          alertTitle: Cannot open Relay
+          buttonTexts:
+            - OK
+          canOpenUrlCalls: []
+          openUrlCalls: []
+      # A link and an installed Relay: the arrival link is checked, then
+      # opened, and the user is told nothing.
+      - params:
+          - relayLink: 'relay://?hostname=mbp.local&pid=4242'
+        result:
+          alertCount: 0
+          alertMessage: null
+          alertTitle: null
+          buttonTexts: []
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+  openWhenNotInstalled:
+    terms:
+      # A link but no Relay: the install prompt presents the outcome, and
+      # openURL is never called.
+      - params:
+          - relayLink: 'relay://?hostname=mbp.local&pid=4242'
+        result:
+          alertCount: 1
+          alertMessage: Install Relay to open the session in its terminal.
+          alertTitle: Relay is not installed
+          buttonTexts:
+            - Cancel
+            - Install
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: []
+  openWhenOpenRejects:
+    terms:
+      # A link whose open fails after the check passed (the user cancelled the
+      # system dialog): the retry alert presents the outcome.
+      - params:
+          - relayLink: 'relay://?hostname=mbp.local&pid=4242'
+        result:
+          alertCount: 1
+          alertMessage: Relay could not be opened. Try again.
+          alertTitle: Could not open Relay
+          buttonTexts:
+            - OK
+          canOpenUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']
+          openUrlCalls: ['relay://?hostname=mbp.local&pid=4242&at=1700000000000']

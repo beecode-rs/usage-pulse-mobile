@@ -55,3 +55,20 @@ changes, update the mobile copies to match:
 
 Run `pnpm test:contract` in both repositories after any change; the schema
 contract tests on both sides pin the same wire shapes.
+
+## Session machine identity
+
+`SessionInfo.machineHostname` is the optional OS hostname of the machine the
+session runs on: the desktop's own hostname for local sessions, and the
+output of `hostname` over SSH for sessions of a configured SSH host. It is
+absent when the desktop could not learn it (an older desktop never sends
+it). Together with `pid` and `cwd` it builds the deep link that opens the
+session in Relay, with its parameters in the order they are built:
+`relay://?hostname=<machine>&pid=<pid>&cwd=<cwd>`. A notification stores the
+link like that. Every open adds `at`, a timestamp, so Relay treats a
+repeated press or tap as a new arrival, and puts it in front of `cwd`:
+`relay://?hostname=...&pid=...&at=...&cwd=...`. `cwd` comes last because
+Relay reads the link with expo-router, which decodes query values twice, so
+a folder path containing `+`, `&`, `#` or `%` may fail to match by folder
+while the pid is unaffected; everything after such a path is lost too, which
+is why `at` sits before it.

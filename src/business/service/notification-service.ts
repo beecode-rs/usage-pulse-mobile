@@ -29,7 +29,7 @@ export class NotificationService {
   }
 
   async presentNotification(params: LocalNotificationModel): Promise<void> {
-    const { accentColor, body, sessionId, soundId, title } = params
+    const { accentColor, body, relayLink, sessionId, soundId, title } = params
     const channelId = this._resolveAndroidChannelId({ soundId })
     await this._ensureAndroidChannel({ channelId, soundId })
     const isGranted = await this.ensurePermission()
@@ -40,7 +40,7 @@ export class NotificationService {
       content: {
         body,
         color: accentColor,
-        data: this._resolveContentData({ sessionId }),
+        data: this._resolveContentData({ relayLink, sessionId }),
         sound: this._resolveContentSound({ soundId }),
         title,
       },
@@ -85,12 +85,21 @@ export class NotificationService {
     }
   }
 
-  protected _resolveContentData(params: { sessionId?: string }): Record<string, unknown> | undefined {
-    const { sessionId } = params
-    if (sessionId === undefined) {
+  protected _resolveContentData(params: {
+    relayLink?: string
+    sessionId?: string
+  }): Record<string, unknown> | undefined {
+    const { relayLink, sessionId } = params
+    if (relayLink === undefined && sessionId === undefined) {
       return undefined
     }
-    return { sessionId }
+    if (relayLink === undefined) {
+      return { sessionId }
+    }
+    if (sessionId === undefined) {
+      return { relayLink }
+    }
+    return { relayLink, sessionId }
   }
 
   protected _resolveContentSound(params: { soundId?: SoundNameMapper }): boolean | string {

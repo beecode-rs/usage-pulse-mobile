@@ -8,11 +8,15 @@
 # waiting session plays the configured waiting sound and carries the purple
 # waiting accent color so it stands out. Both
 # carry the session id so the presenter can replace the session's previous
-# notification; a usage warning is titled by its reason (High usage /
+# notification. A session whose machine hostname the desktop reported also
+# carries, as relayLink, the deep link that opens Relay at it (see
+# relayLinkUtil); a session without a hostname has no link. A usage warning
+# is titled by its reason (High usage /
 # Limit reached / Provider error / Usage reset) with a body of
 # "tracker . window percent%" for the percent reasons and the provider error
-# message otherwise, and carries no session id. Only a usage reset plays its
-# own fixed sound (fanfare, as on the desktop); the others play the default. Every other message type carries nothing worth
+# message otherwise, and carries neither a session id nor a relay link. Only a
+# usage reset plays its own fixed sound (fanfare, as on the desktop); the
+# others play the default. Every other message type carries nothing worth
 # notifying about and maps to undefined.
 subject: notificationMappingUtil
 module: ./notification-mapping-util.js
@@ -84,6 +88,100 @@ methods:
           sessionId: session-1
           soundId: chime
           title: 🙋 Needs you
+      # A session whose machine is known carries the relay link (its hostname,
+      # pid and cwd, in that order, and no at: the arrival timestamp is added
+      # when the link is opened) beside the session id, so a tap can open
+      # Relay at the session; title, body and sound stay as before.
+      - params:
+          - message:
+              session:
+                cwd: /home/milos/code/usage-pulse
+                kind: claude
+                machineHostname: mbp.local
+                name: fix-login-bug
+                pid: 1234
+                sessionId: session-1
+                startedAt: 1700000000000
+                status: idle
+              type: session-finished
+            soundConfig:
+              sessionFinishedSoundId: success
+              waitingSoundId: chime
+        result:
+          body: "fix-login (bug)\n/home/milos/code/usage-pulse"
+          relayLink: 'relay://?hostname=mbp.local&pid=1234&cwd=%2Fhome%2Fmilos%2Fcode%2Fusage-pulse'
+          sessionId: session-1
+          soundId: success
+          title: ✅ Finished
+      # A session without a pid (OpenCode) is located by its folder alone.
+      - params:
+          - message:
+              session:
+                cwd: /home/milos/code/usage-pulse
+                kind: opencode
+                machineHostname: mbp.local
+                name: fix-login-bug
+                sessionId: session-2
+                startedAt: 1700000000000
+                status: waiting
+              type: session-waiting
+            soundConfig:
+              sessionFinishedSoundId: success
+              waitingSoundId: chime
+        result:
+          accentColor: '#a78bfa'
+          body: "fix-login (bug)\n/home/milos/code/usage-pulse"
+          relayLink: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fusage-pulse'
+          sessionId: session-2
+          soundId: chime
+          title: 🙋 Needs you
+      # A session whose machine hostname the desktop could not learn carries
+      # no link: nothing names the machine to open Relay on. Title, body and
+      # sound stay as before.
+      - params:
+          - message:
+              session:
+                cwd: /home/milos/code/usage-pulse
+                kind: claude
+                name: fix-login-bug
+                pid: 1234
+                sessionId: session-3
+                startedAt: 1700000000000
+                status: idle
+              type: session-finished
+            soundConfig:
+              sessionFinishedSoundId: success
+              waitingSoundId: chime
+        result:
+          body: "fix-login (bug)\n/home/milos/code/usage-pulse"
+          sessionId: session-3
+          soundId: success
+          title: ✅ Finished
+      # A remote session is located by the hostname of its ssh host, not by
+      # the host label the desktop shows.
+      - params:
+          - message:
+              session:
+                cwd: /home/milos/code/relay
+                hostId: host-1
+                hostLabel: box
+                kind: claude
+                machineHostname: box.local
+                name: build-apk
+                pid: 4242
+                sessionId: session-4
+                startedAt: 1700000000000
+                status: idle
+              type: session-finished
+            soundConfig:
+              sessionFinishedSoundId: success
+              waitingSoundId: chime
+        result:
+          body: "build (apk)\n/home/milos/code/relay"
+          relayLink: 'relay://?hostname=box.local&pid=4242&cwd=%2Fhome%2Fmilos%2Fcode%2Frelay'
+          sessionId: session-4
+          soundId: success
+          title: ✅ Finished
       # Crossing the high usage threshold names the tracker, window, percent.
       - params:
           - message:

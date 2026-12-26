@@ -1,0 +1,138 @@
+# Contract for relayLinkUtil. resolveRelayLink is the one place that knows the
+# shape of the deep link opening Relay at a session: the relay scheme, then a
+# query string whose parameters always come in the order hostname, pid, cwd
+# and whose values are percent-encoded. The hostname names the machine the
+# session runs on and is required; a pid counts only as a positive integer and
+# a cwd only as a non-empty string, and each is left out otherwise. With no
+# hostname, or with nothing left to locate the session by, there is no link
+# and the result is undefined. The cwd comes last on purpose: expo-router
+# decodes a query value twice and reassembles it unescaped, so a folder path
+# holding +, &, # or % arrives corrupted and loses everything after it, and
+# last it takes no other parameter down with it. resolveArrivalUrl adds the
+# arrival timestamp to a built link, in front of its cwd, because Relay
+# treats an identical link handed over again as a no-op and every open must
+# count as a new arrival.
+subject: relayLinkUtil
+module: ./relay-link-util.js
+subjectType: function
+methods:
+  resolveArrivalUrl:
+    terms:
+      # The timestamp goes in front of the cwd, the one parameter a mangled
+      # folder path can cut short, so it always reaches Relay.
+      - params:
+          - nowMs: 1700000000000
+            url: 'relay://?hostname=mbp.local&pid=4242&cwd=%2Fhome%2Fmilos%2Fmy%20app'
+        result: 'relay://?hostname=mbp.local&pid=4242&at=1700000000000&cwd=%2Fhome%2Fmilos%2Fmy%20app'
+      # A cwd with no pid in front of it is found the same way.
+      - params:
+          - nowMs: 1700000000000
+            url: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+        result: 'relay://?hostname=mbp.local&at=1700000000000&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # A link located by its pid alone ends with the timestamp.
+      - params:
+          - nowMs: 1700000000000
+            url: 'relay://?hostname=mbp.local&pid=4242'
+        result: 'relay://?hostname=mbp.local&pid=4242&at=1700000000000'
+      # The start of the Unix epoch is a timestamp like any other.
+      - params:
+          - nowMs: 0
+            url: 'relay://?hostname=mbp.local&pid=4242'
+        result: 'relay://?hostname=mbp.local&pid=4242&at=0'
+  resolveRelayLink:
+    terms:
+      # The full form: hostname, pid and cwd, in that order.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: mbp.local
+            pid: 4242
+        result: 'relay://?hostname=mbp.local&pid=4242&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # A cwd without a pid still locates the session.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: mbp.local
+        result: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # A pid without a cwd still locates the session.
+      - params:
+          - machineHostname: mbp.local
+            pid: 4242
+        result: 'relay://?hostname=mbp.local&pid=4242'
+      # The smallest positive integer is a usable pid.
+      - params:
+          - machineHostname: mbp.local
+            pid: 1
+        result: 'relay://?hostname=mbp.local&pid=1'
+      # No hostname: the machine of the session is unknown, so there is no
+      # link, whatever else is known.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: !undefined
+            pid: 4242
+        result: !undefined
+      # An empty hostname is no hostname.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: ''
+            pid: 4242
+        result: !undefined
+      # No params at all.
+      - params:
+          - {}
+        result: !undefined
+      # A hostname with neither a pid nor a cwd gives no link.
+      - params:
+          - machineHostname: mbp.local
+        result: !undefined
+      # An empty cwd and a zero pid leave nothing to locate the session by.
+      - params:
+          - cwd: ''
+            machineHostname: mbp.local
+            pid: 0
+        result: !undefined
+      # A zero pid is left out; the cwd still locates the session.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: mbp.local
+            pid: 0
+        result: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # A negative pid is left out.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: mbp.local
+            pid: -1
+        result: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # A non-integer pid is left out.
+      - params:
+          - cwd: /home/milos/code/app
+            machineHostname: mbp.local
+            pid: 4242.5
+        result: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fcode%2Fapp'
+      # An empty cwd is left out; the pid still locates the session.
+      - params:
+          - cwd: ''
+            machineHostname: mbp.local
+            pid: 4242
+        result: 'relay://?hostname=mbp.local&pid=4242'
+      # Spaces and slashes in a cwd come out percent-encoded.
+      - params:
+          - cwd: /home/milos/my app
+            machineHostname: mbp.local
+        result: 'relay://?hostname=mbp.local&cwd=%2Fhome%2Fmilos%2Fmy%20app'
+      # The query separators &, = and # in a cwd come out percent-encoded, so
+      # the cwd ends the query as one value and takes nothing down with it.
+      - params:
+          - cwd: '/home/milos/code/a&b=c#d'
+            machineHostname: mbp.local
+            pid: 4242
+        result: 'relay://?hostname=mbp.local&pid=4242&cwd=%2Fhome%2Fmilos%2Fcode%2Fa%26b%3Dc%23d'
+      # A non-ASCII character in a cwd comes out as its UTF-8 bytes.
+      - params:
+          - cwd: /home/milos/č
+            machineHostname: mbp.local
+            pid: 4242
+        result: 'relay://?hostname=mbp.local&pid=4242&cwd=%2Fhome%2Fmilos%2F%C4%8D'
+      # The hostname is percent-encoded like every other value.
+      - params:
+          - machineHostname: mbp local
+            pid: 4242
+        result: 'relay://?hostname=mbp%20local&pid=4242'

@@ -1,0 +1,54 @@
+# Contract for relayLinkPromptUtil. presentOpenFailure turns the outcome of a
+# relay link open attempt into what the user sees. not-installed raises the
+# install prompt: an alert with a Cancel button that does nothing and an
+# Install button that opens the Relay releases page. failed raises a retry
+# alert with a single OK button that opens nothing. opened raises nothing. An
+# outcome the util does not know is a programming error and throws. The
+# harness mocks the Alert of react-native and the openURL of expo-linking,
+# then reports the alert raised (count, title, message) and, for each of its
+# buttons in order, the text, the style and the urls its press opened.
+subject: relayLinkPromptUtilContractHarness
+module: ./__tests__/_relay-link-prompt-util-contract-harness.js
+subjectType: function
+methods:
+  presentOpenFailure:
+    terms:
+      # Relay is missing: the install prompt, and only its Install button
+      # opens the releases page.
+      - params:
+          - outcome: not-installed
+        result:
+          alertCount: 1
+          alertMessage: Install Relay to open the session in its terminal.
+          alertTitle: Relay is not installed
+          buttonOpenedUrls:
+            - []
+            - ['https://github.com/beecode-rs/relay/releases']
+          buttonStyles: [cancel, null]
+          buttonTexts: [Cancel, Install]
+      # The open attempt failed: a retry alert with one OK button that opens
+      # nothing.
+      - params:
+          - outcome: failed
+        result:
+          alertCount: 1
+          alertMessage: Relay could not be opened. Try again.
+          alertTitle: Could not open Relay
+          buttonOpenedUrls:
+            - []
+          buttonStyles: [null]
+          buttonTexts: [OK]
+      # Relay opened: nothing to tell the user.
+      - params:
+          - outcome: opened
+        result:
+          alertCount: 0
+          alertMessage: null
+          alertTitle: null
+          buttonOpenedUrls: []
+          buttonStyles: []
+          buttonTexts: []
+      # An outcome the util does not know is not silently ignored.
+      - params:
+          - outcome: unsupported
+        error: unsupported relay link outcome

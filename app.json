@@ -7,7 +7,7 @@
       },
       "package": "com.usagepulse.mobile",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 10016
+      "versionCode": 10017
     },
     "experiments": {
       "reactCompiler": true,
@@ -15,7 +15,7 @@
     },
     "icon": "./assets/images/icon.png",
     "ios": {
-      "buildNumber": "0.12.1",
+      "buildNumber": "0.13.0",
       "bundleIdentifier": "com.usagepulse.mobile",
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
@@ -63,7 +63,7 @@
     "scheme": "usage-pulse-mobile",
     "slug": "usage-pulse-mobile",
     "userInterfaceStyle": "automatic",
-    "version": "0.12.1",
+    "version": "0.13.0",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"

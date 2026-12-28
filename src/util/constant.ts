@@ -42,6 +42,9 @@ export const constant = {
     minPort: 1024,
     portDigitsRegex: /^\d+$/,
   },
+  dashboardIdleGroup: {
+    defaultMs: 10 * 60_000,
+  },
   icon: {
     defaultSizePx: 15,
     subagentToggleSizePx: 14,

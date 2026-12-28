@@ -149,13 +149,28 @@ export class StateSyncService {
         return state
       }
       case 'sessions-snapshot': {
-        return this._resolveStateBySnapshots({ sessions: message.sessions, state, usage: state.usage })
+        return this._resolveStateBySnapshots({
+          dashboardIdleGroupAfterMs: state.dashboardIdleGroupAfterMs,
+          sessions: message.sessions,
+          state,
+          usage: state.usage,
+        })
       }
       case 'state': {
-        return this._resolveStateBySnapshots({ sessions: message.sessions ?? undefined, state, usage: message.usage })
+        return this._resolveStateBySnapshots({
+          dashboardIdleGroupAfterMs: message.dashboardIdleGroupAfterMs,
+          sessions: message.sessions ?? undefined,
+          state,
+          usage: message.usage,
+        })
       }
       case 'usage-snapshot': {
-        return this._resolveStateBySnapshots({ sessions: state.sessions, state, usage: message.usage })
+        return this._resolveStateBySnapshots({
+          dashboardIdleGroupAfterMs: state.dashboardIdleGroupAfterMs,
+          sessions: state.sessions,
+          state,
+          usage: message.usage,
+        })
       }
       case 'usage-warning': {
         return state
@@ -225,6 +240,7 @@ export class StateSyncService {
     const { pendingState } = params
     const storeState = this._fetchCurrentState()
     const snapshotState = this._resolveStateBySnapshots({
+      dashboardIdleGroupAfterMs: pendingState.dashboardIdleGroupAfterMs,
       sessions: pendingState.sessions,
       state: storeState,
       usage: pendingState.usage,
@@ -273,9 +289,10 @@ export class StateSyncService {
       return this._pendingState
     }
 
-    const { connectionStatus, finishedAtBySessionId, sessions, usage } = useAppStateStore.getState()
+    const { connectionStatus, dashboardIdleGroupAfterMs, finishedAtBySessionId, sessions, usage } =
+      useAppStateStore.getState()
 
-    return { connectionStatus, finishedAtBySessionId, sessions, usage }
+    return { connectionStatus, dashboardIdleGroupAfterMs, finishedAtBySessionId, sessions, usage }
   }
 
   protected _dispatchStateResult(params: { stateResult: ApiClientResult<MobileStateResponse> }): void {
@@ -286,7 +303,12 @@ export class StateSyncService {
     }
 
     this.dispatchMessage({
-      message: { sessions: stateResult.data.sessions, type: 'state', usage: stateResult.data.usage },
+      message: {
+        dashboardIdleGroupAfterMs: stateResult.data.dashboardIdleGroupAfterMs,
+        sessions: stateResult.data.sessions,
+        type: 'state',
+        usage: stateResult.data.usage,
+      },
     })
   }
 
@@ -381,19 +403,25 @@ export class StateSyncService {
   }
 
   protected _resolveStateBySnapshots(params: {
+    dashboardIdleGroupAfterMs?: number
     sessions?: SessionSnapshot
     state: AppStateModel
     usage?: UsageSnapshot
   }): AppStateModel {
-    const { sessions, state, usage } = params
+    const { dashboardIdleGroupAfterMs, sessions, state, usage } = params
     const nextSessions = this._resolveNextSessions({ current: state.sessions, incoming: sessions })
     const nextUsage = this._resolveNextUsage({ current: state.usage, incoming: usage })
 
-    if (nextSessions === state.sessions && nextUsage === state.usage) {
+    const isUnchanged =
+      dashboardIdleGroupAfterMs === state.dashboardIdleGroupAfterMs &&
+      nextSessions === state.sessions &&
+      nextUsage === state.usage
+
+    if (isUnchanged) {
       return state
     }
 
-    return { ...state, sessions: nextSessions, usage: nextUsage }
+    return { ...state, dashboardIdleGroupAfterMs, sessions: nextSessions, usage: nextUsage }
   }
 
   protected async _runCommandBySavedConfig<T>(params: {

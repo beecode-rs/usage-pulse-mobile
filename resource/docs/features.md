@@ -28,6 +28,25 @@ so the command works even though it takes longer than the app's five second
 request timeout. An older desktop without the trigger route ignores the
 command.
 
+Sessions are listed newest activity first. A session that is neither working
+nor waiting and has had no activity for a while is folded into one **Idle
+sessions** group at the bottom; tap the group to show or hide its rows. The
+time comes from the desktop's Dashboard settings (**Group idle sessions
+after**), so both apps fold the same sessions, and a change there reaches the
+phone as soon as it is saved. A desktop that does not send the setting yet
+means 10 minutes.
+
+**By project**, next to the Sessions title, opens the Sessions screen, which
+groups the sessions the way the desktop's Sessions page does: two or more
+sessions in the same folder on the same host form a group with the project
+name, the host, the path and the status counts. A collapsed group shows its
+working and waiting sessions plus the newest idle one, and counts the rest as
+hidden; tap it to show them all. Groups and single sessions with something
+working or waiting come first.
+
+Claude Code processes that OpenCode starts for its own sessions are left out
+by the desktop, so they do not show up twice on the phone either.
+
 Each session row carries a refresh button (the circular arrow at the right of
 the row), the same button the desktop has on each session block. It asks the
 desktop to re-read the sessions right away, skipping its SSH host cache, so

@@ -45,6 +45,7 @@ The titles link to each feature's section in [resource/docs/features.md](resourc
 ## Features
 
 - **Dashboard** — one usage card per tracker plus live session rows, kept current over the VPN connection.
+- **Session groups**: long-idle sessions fold into one group on the dashboard, and the Sessions screen groups sessions by project folder, both with the same rules as the desktop.
 - **Tracker commands**: trigger a fresh 5-hour window, refresh now, or pause and resume auto-refresh, from each usage card's menu.
 - **Session refresh** - a refresh button on each session row re-reads that session right away; when an OpenCode session is still working or waiting but has had no activity for 30 minutes, it asks first and then stops the session on its host.
 - **Notifications** — local alerts when a session finishes, a session starts waiting for your input, a usage window crosses 85% (high usage) or 95% (limit reached), a usage limit is reset, or a tracker enters an error state.

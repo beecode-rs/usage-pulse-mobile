@@ -382,6 +382,18 @@ methods:
           success: false
   parseWsMessageJson:
     terms:
+      # The state message keeps the dashboard's idle group threshold. An older
+      # desktop omits it (the terms below) and the app falls back to its default.
+      - params:
+          - message:
+              dashboardIdleGroupAfterMs: 600000
+              sessions: null
+              type: state
+              usage:
+                providers: []
+        result:
+          dataJson: '{"dashboardIdleGroupAfterMs":600000,"sessions":null,"type":"state","usage":{"providers":[]}}'
+          success: true
       # A stacked OpenCode session survives the state variant with ownStatus
       # and every subagent field intact (including optional updatedAt).
       - params:
@@ -591,6 +603,16 @@ methods:
           success: false
   parseStateResponseJson:
     terms:
+      # The HTTP state response keeps the idle group threshold too.
+      - params:
+          - response:
+              dashboardIdleGroupAfterMs: 0
+              sessions: null
+              usage:
+                providers: []
+        result:
+          dataJson: '{"dashboardIdleGroupAfterMs":0,"sessions":null,"usage":{"providers":[]}}'
+          success: true
       # Stacked sessions survive the HTTP state response with ownStatus and every subagent field intact.
       - params:
           - response:

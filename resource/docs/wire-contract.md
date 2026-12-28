@@ -56,6 +56,21 @@ changes, update the mobile copies to match:
 Run `pnpm test:contract` in both repositories after any change; the schema
 contract tests on both sides pin the same wire shapes.
 
+## Idle group threshold
+
+`dashboardIdleGroupAfterMs` is an optional number on the full state: the
+WebSocket `state` message and every REST response that answers with the full
+state. It is the desktop's **Group idle sessions after** setting in
+milliseconds (0 folds every inactive session). The desktop also pushes a
+`state` message when its settings are saved, so a change arrives without a
+reconnect. The `sessions-snapshot` and `usage-snapshot` messages do not carry
+it. An older desktop omits it, and the app then uses
+`constant.dashboardIdleGroup.defaultMs`.
+
+The grouping rules are not part of the wire: `session-layout-service.ts` is a
+hand-maintained mirror of the desktop's
+`src/renderer/src/business/service/session-presentation-service.ts`.
+
 ## Session machine identity
 
 `SessionInfo.machineHostname` is the optional OS hostname of the machine the

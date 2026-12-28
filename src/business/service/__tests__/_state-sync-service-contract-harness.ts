@@ -248,6 +248,7 @@ const resetCommandMocks = (params: { config?: { host: string; port: number; toke
 const resetStore = (): void => {
   useAppStateStore.setState({
     connectionStatus: WsConnectionStatus.IDLE,
+    dashboardIdleGroupAfterMs: undefined,
     finishedAtBySessionId: {},
     sessions: undefined,
     usage: undefined,
@@ -474,6 +475,47 @@ export const stateSyncContractHarness = {
       }
     } finally {
       vi.useRealTimers()
+    }
+  },
+
+  idleGroupThreshold: async (params: { source: string }) => {
+    const { source } = params
+    resetCommandMocks({ config: savedConfig })
+    resetStore()
+    const service = new StateSyncService()
+    const response: MobileStateResponse = {
+      dashboardIdleGroupAfterMs: 1_800_000,
+      sessions: null,
+      usage: { providers: [] },
+    }
+
+    switch (source) {
+      case 'background': {
+        service.setAppActivity({ isAppActive: false })
+        service.dispatchMessage({ message: { ...response, type: 'state' } })
+        service.setAppActivity({ isAppActive: true })
+        break
+      }
+      case 'http': {
+        commandMocks.result = { data: response, success: true }
+        await service.refreshSessions()
+        break
+      }
+      default: {
+        service.dispatchMessage({ message: { ...response, type: 'state' } })
+      }
+    }
+
+    const received = useAppStateStore.getState().dashboardIdleGroupAfterMs
+    service.dispatchMessage({ message: buildSessionsMessage({ status: SessionStatusMapper.IDLE }) })
+    service.dispatchMessage({ message: { type: 'usage-snapshot', usage: { providers: [] } } })
+    const afterSnapshots = useAppStateStore.getState().dashboardIdleGroupAfterMs
+    service.dispatchMessage({ message: { sessions: null, type: 'state', usage: { providers: [] } } })
+
+    return {
+      afterOlderDesktop: useAppStateStore.getState().dashboardIdleGroupAfterMs ?? null,
+      afterSnapshots,
+      received,
     }
   },
 

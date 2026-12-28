@@ -1,0 +1,237 @@
+# Contract for sessionLayoutService, the phone's mirror of the grouping rules in
+# the desktop's sessionPresentationService (../usage-pulse
+# src/renderer/src/business/service/session-presentation-service.ts); keep the
+# two in sync by hand.
+#
+# Dashboard: a session that is neither busy nor waiting and has had no activity
+# for at least idleGroupAfterMs goes into the idle group; everything else stays
+# on its own. Both lists are newest first. Sessions screen: two or more sessions
+# in one folder on one host form a group. Active items come first, then the
+# newest. A collapsed group shows its active sessions and its newest inactive
+# one. The activity time is transcript.lastActivityAt, else startedAt.
+#
+# The runner compares top-level keys only, so an array of sessions would always
+# match. The harness builds sessions from short fixtures (cwd defaults to
+# /repo) and projects every result to plain strings of session ids.
+subject: sessionLayoutServiceContractHarness
+module: ./__tests__/_session-layout-service-contract-harness.js
+subjectType: function
+methods:
+  resolveDashboardIdleGroupSummary:
+    terms:
+      # One session with the default threshold.
+      - params:
+          - count: 1
+            idleGroupAfterMs: 600000
+        result: '1 session · inactive for 10m or more'
+      # A threshold above an hour.
+      - params:
+          - count: 3
+            idleGroupAfterMs: 5400000
+        result: '3 sessions · inactive for 1h 30m or more'
+      # A threshold of 0 names no duration.
+      - params:
+          - count: 12
+            idleGroupAfterMs: 0
+        result: '12 sessions · all inactive sessions'
+  resolveDashboardLayout:
+    terms:
+      # No sessions.
+      - params:
+          - idleGroupAfterMs: 600000
+            nowMs: 1000000
+            sessions: []
+        result:
+          idleGroup: ''
+          inputAfterCall: ''
+          sessions: ''
+      # Exactly the threshold is grouped, one millisecond under it is not.
+      - params:
+          - idleGroupAfterMs: 600000
+            nowMs: 1000000
+            sessions:
+              - { id: at, startedAt: 400000, status: idle }
+              - { id: under, startedAt: 400001, status: idle }
+        result:
+          idleGroup: 'at'
+          inputAfterCall: 'at under'
+          sessions: 'under'
+      # Active sessions are never grouped, an unknown status is.
+      - params:
+          - idleGroupAfterMs: 600000
+            nowMs: 1000000
+            sessions:
+              - { id: busy, startedAt: 0, status: busy }
+              - { id: unknown, startedAt: 0, status: unknown }
+              - { id: waiting, startedAt: 0, status: waiting }
+        result:
+          idleGroup: 'unknown'
+          inputAfterCall: 'busy unknown waiting'
+          sessions: 'busy waiting'
+      # A threshold of 0 groups every inactive session except one whose clock runs ahead.
+      - params:
+          - idleGroupAfterMs: 0
+            nowMs: 1000000
+            sessions:
+              - { id: old, startedAt: 0, status: idle }
+              - { id: now, startedAt: 1000000, status: idle }
+              - { id: future, startedAt: 1000001, status: idle }
+        result:
+          idleGroup: 'now old'
+          inputAfterCall: 'old now future'
+          sessions: 'future'
+      # Both lists are newest first with ties in input order, and lastActivityAt wins over startedAt.
+      - params:
+          - idleGroupAfterMs: 600000
+            nowMs: 1000000
+            sessions:
+              - { id: oldBusy, startedAt: 0, status: busy }
+              - { id: staleB, startedAt: 100000, status: idle }
+              - { id: recent, startedAt: 900000, status: idle }
+              - { id: staleNewest, startedAt: 300000, status: idle }
+              - { id: staleA, startedAt: 100000, status: idle }
+              - { id: resumed, startedAt: 0, status: idle, lastActivityAt: 950000 }
+        result:
+          idleGroup: 'staleNewest staleB staleA'
+          inputAfterCall: 'oldBusy staleB recent staleNewest staleA resumed'
+          sessions: 'resumed recent oldBusy'
+  resolveRetainedGroupKeys:
+    terms:
+      # Both folders are still groups.
+      - params:
+          - expandedGroupKeys: ['local:/a', 'local:/b']
+            sessions:
+              - { id: a1, startedAt: 1, status: idle, cwd: '/a' }
+              - { id: a2, startedAt: 2, status: idle, cwd: '/a' }
+              - { id: b1, startedAt: 1, status: idle, cwd: '/b' }
+              - { id: b2, startedAt: 2, status: idle, cwd: '/b' }
+        result:
+          - 'local:/a'
+          - 'local:/b'
+      # A folder down to one session is no group anymore.
+      - params:
+          - expandedGroupKeys: ['local:/a', 'local:/b']
+            sessions:
+              - { id: a1, startedAt: 1, status: idle, cwd: '/a' }
+              - { id: a2, startedAt: 2, status: idle, cwd: '/a' }
+              - { id: b1, startedAt: 1, status: idle, cwd: '/b' }
+        result:
+          - 'local:/a'
+      # No sessions, no keys.
+      - params:
+          - expandedGroupKeys: ['local:/a', 'local:/b']
+            sessions: []
+        result: []
+  resolveSessionGroupSummary:
+    terms:
+      # Zero unknown and hidden sessions are left out.
+      - params:
+          - hiddenCount: 0
+            sessions:
+              - { id: a, startedAt: 1, status: busy }
+        result: '1 session · 1 working · 0 waiting · 0 idle'
+      # Every part, unknown before hidden.
+      - params:
+          - hiddenCount: 2
+            sessions:
+              - { id: a, startedAt: 1, status: busy }
+              - { id: b, startedAt: 1, status: waiting }
+              - { id: c, startedAt: 1, status: idle }
+              - { id: d, startedAt: 1, status: unknown }
+        result: '4 sessions · 1 working · 1 waiting · 1 idle · 1 unknown · 2 hidden'
+  resolveSessionLayout:
+    terms:
+      # A folder with a single session is not a group.
+      - params:
+          - sessions:
+              - { id: solo, startedAt: 1, status: busy }
+        result:
+          - 'session: solo'
+          - 'input: solo'
+      # Active items lead. The group ranks by its newest member (900, ahead of the single at 600), and inside it the active sessions come before the newer idle one.
+      - params:
+          - sessions:
+              - { id: soloOld, startedAt: 10, status: unknown, cwd: '/old' }
+              - { id: idleOld, startedAt: 100, status: idle }
+              - { id: soloActive, startedAt: 600, status: busy, cwd: '/other' }
+              - { id: idleNew, startedAt: 200, status: idle, lastActivityAt: 900 }
+              - { id: busyOld, startedAt: 300, status: busy }
+              - { id: soloIdle, startedAt: 950, status: idle, cwd: '/new' }
+              - { id: waitingNew, startedAt: 400, status: waiting }
+        result:
+          - 'group local:/repo (local): waitingNew busyOld idleNew idleOld'
+          - 'session: soloActive'
+          - 'session: soloIdle'
+          - 'session: soloOld'
+          - 'input: soloOld idleOld soloActive idleNew busyOld soloIdle waitingNew'
+      # The same folder on two hosts is two groups.
+      - params:
+          - sessions:
+              - { id: remoteA, startedAt: 50, status: idle, hostId: h1 }
+              - { id: localA, startedAt: 100, status: idle }
+              - { id: remoteB, startedAt: 60, status: idle, hostId: h1 }
+              - { id: localB, startedAt: 200, status: idle }
+        result:
+          - 'group local:/repo (local): localB localA'
+          - 'group h1:/repo (ssh://h1): remoteB remoteA'
+          - 'input: remoteA localA remoteB localB'
+      # Sessions without a folder are never grouped.
+      - params:
+          - sessions:
+              - { id: blankA, startedAt: 20, status: idle, cwd: '' }
+              - { id: blankB, startedAt: 30, status: idle, cwd: '' }
+        result:
+          - 'session: blankB'
+          - 'session: blankA'
+          - 'input: blankA blankB'
+  resolveSessionsStatus:
+    terms:
+      - params:
+          - sessions:
+              - { id: a, startedAt: 1, status: idle }
+              - { id: b, startedAt: 1, status: unknown }
+              - { id: c, startedAt: 1, status: busy }
+              - { id: d, startedAt: 1, status: waiting }
+        result: waiting
+      - params:
+          - sessions:
+              - { id: a, startedAt: 1, status: idle }
+              - { id: b, startedAt: 1, status: unknown }
+              - { id: c, startedAt: 1, status: busy }
+        result: busy
+      - params:
+          - sessions:
+              - { id: a, startedAt: 1, status: idle }
+              - { id: b, startedAt: 1, status: unknown }
+        result: unknown
+      - params:
+          - sessions:
+              - { id: a, startedAt: 1, status: idle }
+        result: idle
+  resolveVisibleGroupSessions:
+    terms:
+      # Collapsed: every active session and the newest inactive one.
+      - params:
+          - isExpanded: false
+            sessions:
+              - { id: waiting, startedAt: 4, status: waiting }
+              - { id: busy, startedAt: 3, status: busy }
+              - { id: idleNew, startedAt: 2, status: idle }
+              - { id: idleOld, startedAt: 1, status: idle }
+        result: 'waiting busy idleNew'
+      # Collapsed without an active session.
+      - params:
+          - isExpanded: false
+            sessions:
+              - { id: idleNew, startedAt: 2, status: idle }
+              - { id: idleOld, startedAt: 1, status: idle }
+        result: 'idleNew'
+      # Expanded: every session.
+      - params:
+          - isExpanded: true
+            sessions:
+              - { id: waiting, startedAt: 4, status: waiting }
+              - { id: busy, startedAt: 3, status: busy }
+              - { id: idleNew, startedAt: 2, status: idle }
+              - { id: idleOld, startedAt: 1, status: idle }
+        result: 'waiting busy idleNew idleOld'

@@ -18,6 +18,7 @@ export type UsageWarning = {
 }
 
 export type MobileStateMessage = {
+  dashboardIdleGroupAfterMs?: number
   sessions: SessionSnapshot | null
   type: 'state'
   usage: UsageSnapshot
@@ -68,6 +69,7 @@ export type MobileHealthResponse = {
 }
 
 export type MobileStateResponse = {
+  dashboardIdleGroupAfterMs?: number
   sessions: SessionSnapshot | null
   usage: UsageSnapshot
 }

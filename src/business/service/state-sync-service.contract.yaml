@@ -908,6 +908,30 @@ methods:
           finishedAtBySessionId:
             session-7: 2000
           isKeptOnError: true
+  # The desktop's idle group threshold arrives with a full state over the
+  # socket, over HTTP, or while the app is in the background. The section
+  # snapshots carry none and keep it; a full state without one (a switch to an
+  # older desktop) clears it, so the app falls back to its default.
+  idleGroupThreshold:
+    terms:
+      - params:
+          - source: ws
+        result:
+          afterOlderDesktop: null
+          afterSnapshots: 1800000
+          received: 1800000
+      - params:
+          - source: http
+        result:
+          afterOlderDesktop: null
+          afterSnapshots: 1800000
+          received: 1800000
+      - params:
+          - source: background
+        result:
+          afterOlderDesktop: null
+          afterSnapshots: 1800000
+          received: 1800000
   responseAfterInterruption:
     terms:
       - params:

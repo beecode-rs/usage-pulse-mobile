@@ -1,26 +1,28 @@
 import { useIsFocused, useRouter } from 'expo-router'
-import { type ReactElement, useEffect, useState } from 'react'
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { type ReactElement, useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { SessionStatusMapper } from '@/business/enum/session-status-mapper-enum'
 import { WsConnectionStatus } from '@/business/enum/ws-connection-status-enum'
 import { useNowMs } from '@/business/hook/use-now-ms'
+import { useSessionRows } from '@/business/hook/use-session-rows'
 import { useTheme } from '@/business/hook/use-theme'
-import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
+import { type SessionInfo } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { type ProviderSnapshot } from '@/business/model/usage-model'
-import { relayLinkFocusService } from '@/business/service/relay-link-focus-service'
+import { sessionLayoutService } from '@/business/service/session-layout-service'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
 import { useAppActivityStore } from '@/business/store/app-activity-store'
 import { useAppStateStore } from '@/business/store/app-state-store'
-import { SessionStuckUtil } from '@/business/util/session-stuck-util'
 import { constant } from '@/util/constant'
-import { sessionPresentationUtil } from '@/util/session-presentation-util'
-import { SessionRow } from '@/ui-component/dashboard/session-row'
+import { CommonEmptyBox } from '@/ui-component/common/empty-box'
 import { SessionsSummaryLine } from '@/ui-component/dashboard/sessions-summary-line'
 import { UnreachableHostsNote } from '@/ui-component/dashboard/unreachable-hosts-note'
 import { UsageTrackerCard } from '@/ui-component/dashboard/usage-tracker-card'
 import { HeaderMenu } from '@/ui-component/header/header-menu'
+import { SessionsSessionGroup } from '@/ui-component/sessions/session-group'
+import { SessionsSessionRowList } from '@/ui-component/sessions/session-row-list'
 
 const resolveConnectionBanner = (params: {
   status: WsConnectionStatus
@@ -47,8 +49,8 @@ export default function DashboardScreen(): ReactElement {
   const connectionStatus = useAppStateStore((state) => {
     return state.connectionStatus
   })
-  const finishedAtBySessionId = useAppStateStore((state) => {
-    return state.finishedAtBySessionId
+  const idleGroupAfterMs = useAppStateStore((state) => {
+    return state.dashboardIdleGroupAfterMs ?? constant.dashboardIdleGroup.defaultMs
   })
   const sessions = useAppStateStore((state) => {
     return state.sessions
@@ -56,9 +58,9 @@ export default function DashboardScreen(): ReactElement {
   const usage = useAppStateStore((state) => {
     return state.usage
   })
-  const [expandedSubagentSessionKeys, setExpandedSubagentSessionKeys] = useState<string[]>([])
+  const [isIdleGroupExpanded, setIsIdleGroupExpanded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [refreshingSessionKeys, setRefreshingSessionKeys] = useState<string[]>([])
+  const sessionRows = useSessionRows()
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const router = useRouter()
@@ -71,36 +73,6 @@ export default function DashboardScreen(): ReactElement {
   const banner = resolveConnectionBanner({ status: connectionStatus, theme })
   const isDisconnected = connectionStatus === WsConnectionStatus.IDLE
   const styles = createStyles({ theme })
-
-  useEffect(() => {
-    return useAppStateStore.subscribe((nextState, previousState) => {
-      if (nextState.sessions === previousState.sessions) {
-        return
-      }
-      const nextSessions = nextState.sessions
-      if (nextSessions === undefined) {
-        setExpandedSubagentSessionKeys([])
-        return
-      }
-      const hasSnapshotError = nextSessions.errorMessage !== undefined && nextSessions.errorMessage !== ''
-      if (hasSnapshotError) {
-        return
-      }
-      setExpandedSubagentSessionKeys((previousKeys) => {
-        if (previousKeys.length === 0) {
-          return previousKeys
-        }
-        const retainedKeys = sessionPresentationUtil.resolveRetainedSubagentKeys({
-          expandedSubagentSessionKeys: previousKeys,
-          sessions: nextSessions.sessions,
-        })
-        if (retainedKeys.length === previousKeys.length) {
-          return previousKeys
-        }
-        return retainedKeys
-      })
-    })
-  }, [])
 
   const handleRefresh = (): void => {
     setIsRefreshing(true)
@@ -131,6 +103,10 @@ export default function DashboardScreen(): ReactElement {
     router.push('/')
   }
 
+  const handleSessionsPress = (): void => {
+    router.push('/sessions')
+  }
+
   const handleAboutPress = (): void => {
     router.push('/about')
   }
@@ -148,172 +124,77 @@ export default function DashboardScreen(): ReactElement {
 
   const renderUsage = (): ReactElement => {
     if (usage === undefined) {
-      return (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Waiting for the first sync…</Text>
-        </View>
-      )
+      return <CommonEmptyBox label="Waiting for the first sync…" />
     }
 
     if (usage.providers.length === 0) {
-      return (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>No trackers configured on the desktop</Text>
-        </View>
-      )
+      return <CommonEmptyBox label="No trackers configured on the desktop" />
     }
 
     return <View style={styles.cardList}>{usage.providers.map(renderTrackerCard)}</View>
   }
 
-  const handleToggleSubagents = (params: { key: string }): void => {
-    const { key } = params
-    setExpandedSubagentSessionKeys((previousKeys) => {
-      return sessionPresentationUtil.resolveToggledSessionKey({ key, keys: previousKeys })
+  const handleToggleIdleGroup = (): void => {
+    setIsIdleGroupExpanded((isPreviouslyExpanded) => {
+      return !isPreviouslyExpanded
     })
   }
 
-  const setSessionKeyRefreshing = (params: { isRefreshing: boolean; sessionKey: string }): void => {
-    const { isRefreshing, sessionKey } = params
-
-    setRefreshingSessionKeys((currentKeys) => {
-      if (isRefreshing) {
-        return [...currentKeys, sessionKey]
-      }
-
-      return currentKeys.filter((currentKey) => {
-        return currentKey !== sessionKey
-      })
-    })
-  }
-
-  const handleSessionRefresh = (params: { session: SessionInfo }): void => {
-    const { session } = params
-    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
-
-    setSessionKeyRefreshing({ isRefreshing: true, sessionKey })
-    void stateSyncServiceSingleton()
-      .refreshSessions()
-      .then((snapshot) => {
-        offerStuckSession({ nowMs: Date.now(), session, snapshot })
-      })
-      .finally(() => {
-        setSessionKeyRefreshing({ isRefreshing: false, sessionKey })
-      })
-  }
-
-  const handleStopSession = async (params: { session: SessionInfo }): Promise<void> => {
-    const { session } = params
-    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
-
-    setSessionKeyRefreshing({ isRefreshing: true, sessionKey })
-
-    try {
-      const isInterrupted = await stateSyncServiceSingleton().interruptSession({
-        hostId: session.hostId,
-        sessionId: session.sessionId,
-      })
-
-      if (!isInterrupted) {
-        Alert.alert(
-          'Could not stop the session',
-          'The desktop could not stop it. Try again, or stop it from the desktop.',
-          [{ text: 'OK' }],
-        )
-
-        return
-      }
-
-      await stateSyncServiceSingleton().refreshSessions()
-    } finally {
-      setSessionKeyRefreshing({ isRefreshing: false, sessionKey })
-    }
-  }
-
-  const showStopSessionAlert = (params: { nowMs: number; session: SessionInfo }): void => {
-    const { nowMs, session } = params
-
-    Alert.alert('Stop this session?', new SessionStuckUtil().resolveStopPromptMessage({ nowMs, session }), [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        onPress: () => {
-          void handleStopSession({ session })
-        },
-        style: 'destructive',
-        text: 'Stop session',
-      },
-    ])
-  }
-
-  const offerStuckSession = (params: {
-    nowMs: number
-    session: SessionInfo
-    snapshot: SessionSnapshot | undefined
-  }): void => {
-    const { nowMs, session, snapshot } = params
-    const refreshedSession = sessionPresentationUtil.findSessionByKey({
-      session,
-      sessions: snapshot?.sessions ?? [],
-    })
-    const stuckSession = new SessionStuckUtil().resolveStuckSession({ nowMs, session: refreshedSession })
-
-    if (stuckSession === undefined) {
-      return
-    }
-
-    showStopSessionAlert({ nowMs, session: stuckSession })
-  }
-
-  const renderSessionRow = (session: SessionInfo): ReactElement => {
-    const sessionKey = sessionPresentationUtil.resolveSessionKey({ session })
+  const renderSessionRowList = (params: { sessions: SessionInfo[] }): ReactElement => {
+    const { sessions: listedSessions } = params
 
     return (
-      <SessionRow
-        finishedAtMs={finishedAtBySessionId[session.sessionId]}
-        isActive={isActive}
-        isRefreshing={refreshingSessionKeys.includes(sessionKey)}
-        isSubagentsExpanded={expandedSubagentSessionKeys.includes(sessionKey)}
-        key={sessionKey}
-        nowMs={nowMs}
-        onFocus={({ relayLink }) => {
-          void relayLinkFocusService.openSessionInRelay({ relayLink })
-        }}
-        onRefresh={() => {
-          handleSessionRefresh({ session })
-        }}
-        onToggleSubagents={() => {
-          handleToggleSubagents({ key: sessionKey })
-        }}
-        pulseMs={constant.sessionPulse.finishedDefaultMs}
-        session={session}
-      />
+      <SessionsSessionRowList isActive={isActive} nowMs={nowMs} sessionRows={sessionRows} sessions={listedSessions} />
     )
   }
 
   const renderSessionsBody = (): ReactElement => {
     if (sessions === undefined) {
-      return (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Waiting for the first poll…</Text>
-        </View>
-      )
+      return <CommonEmptyBox label="Waiting for the first poll…" />
     }
 
     if (sessions.sessions.length === 0) {
-      return (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>No running sessions</Text>
-        </View>
-      )
+      return <CommonEmptyBox label="No running sessions" />
     }
 
-    return <View style={styles.cardList}>{sessions.sessions.map(renderSessionRow)}</View>
+    const layout = sessionLayoutService.resolveDashboardLayout({ idleGroupAfterMs, nowMs, sessions: sessions.sessions })
+
+    return (
+      <View style={styles.cardList}>
+        {layout.sessions.length > 0 && renderSessionRowList({ sessions: layout.sessions })}
+        {layout.idleGroupSessions.length > 0 && (
+          <SessionsSessionGroup
+            isActive={isActive}
+            isExpanded={isIdleGroupExpanded}
+            onToggle={handleToggleIdleGroup}
+            status={SessionStatusMapper.IDLE}
+            summaryLabel={sessionLayoutService.resolveDashboardIdleGroupSummary({
+              count: layout.idleGroupSessions.length,
+              idleGroupAfterMs,
+            })}
+            title="Idle sessions"
+          >
+            {isIdleGroupExpanded ? renderSessionRowList({ sessions: layout.idleGroupSessions }) : undefined}
+          </SessionsSessionGroup>
+        )}
+      </View>
+    )
   }
 
   const renderSessions = (): ReactElement => {
     return (
       <View style={styles.sessionsSection}>
-        <Text style={styles.sectionTitle}>Sessions</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Sessions</Text>
+          <Pressable
+            accessibilityLabel="Show sessions by project"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={handleSessionsPress}
+          >
+            <Text style={styles.sectionLink}>By project</Text>
+          </Pressable>
+        </View>
         {sessions !== undefined && <SessionsSummaryLine sessions={sessions.sessions} />}
         {sessions !== undefined && <UnreachableHostsNote unreachableHosts={sessions.unreachableHosts} />}
         {renderSessionsBody()}
@@ -395,23 +276,19 @@ const createStyles = (params: { theme: ThemePalette }) => {
       gap: 12,
       padding: 16,
     },
-    emptyBox: {
-      alignItems: 'center',
-      backgroundColor: theme.card,
-      borderColor: theme.hairline,
-      borderRadius: 12,
-      borderWidth: 1,
-      gap: 8,
-      padding: 24,
-    },
-    emptyText: {
-      color: theme.muted,
-      fontSize: 13,
-      textAlign: 'center',
-    },
     screen: {
       backgroundColor: theme.background,
       flex: 1,
+    },
+    sectionHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    sectionLink: {
+      color: theme.accent,
+      fontSize: 13,
+      fontWeight: '600',
     },
     sectionTitle: {
       color: theme.text,

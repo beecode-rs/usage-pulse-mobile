@@ -1,0 +1,210 @@
+# Contract for usageHistoryViewUtil, the state machine behind the usage
+# history screen. resolveBody folds the fetch state (loading flag, error
+# message, detail) and the selected group index into one flat body the screen
+# switches on: loading while a request is in flight (even when a previous
+# group's detail is still held, so switching groups never flashes the old
+# chart), error when the request failed, empty when the tracker has no
+# recorded groups, and chart otherwise.
+# The chart body carries the pager (label "Group N of M", Older disabled on
+# the oldest group and Newer disabled on the newest), the window frame (the
+# group frame, falling back to the first sample's own frame), and the stats
+# line "Peak X%. Latest Y%. N samples" (singular "1 sample"). The wording
+# mirrors the desktop history dialog so both apps read the same.
+# Every field is a scalar, so each term pins the whole body.
+subject: usageHistoryViewUtil
+module: ./usage-history-view-util.js
+subjectType: function
+methods:
+  resolveBody:
+    terms:
+      # Loading wins over everything, including a previous group's detail
+      # that is still held while the next group loads.
+      - params:
+          - detail:
+              groupCount: 3
+              groupIndex: 1
+              samples:
+                - fetchedAt: 1787900000000
+                  usedPercent: 40
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+            errorMessage: ''
+            groupIndex: 1
+            isLoading: true
+        result:
+          bodyKind: loading
+          frameEndAt: 0
+          frameStartAt: 0
+          groupLabel: ''
+          isNewerDisabled: false
+          isOlderDisabled: false
+          messageText: 'Loading history…'
+          statsText: ''
+      # A failed request shows its error message, never the loading text.
+      - params:
+          - detail: !undefined
+            errorMessage: Could not load history.
+            groupIndex: 0
+            isLoading: false
+        result:
+          bodyKind: error
+          frameEndAt: 0
+          frameStartAt: 0
+          groupLabel: ''
+          isNewerDisabled: false
+          isOlderDisabled: false
+          messageText: Could not load history.
+          statsText: ''
+      # Not loading, no error, but no detail either: treated as a failed
+      # load with the fallback message.
+      - params:
+          - detail: !undefined
+            errorMessage: ''
+            groupIndex: 0
+            isLoading: false
+        result:
+          bodyKind: error
+          frameEndAt: 0
+          frameStartAt: 0
+          groupLabel: ''
+          isNewerDisabled: false
+          isOlderDisabled: false
+          messageText: Could not load history.
+          statsText: ''
+      # A tracker without recorded groups.
+      - params:
+          - detail:
+              groupCount: 0
+              groupIndex: 0
+              samples: []
+            errorMessage: ''
+            groupIndex: 0
+            isLoading: false
+        result:
+          bodyKind: empty
+          frameEndAt: 0
+          frameStartAt: 0
+          groupLabel: ''
+          isNewerDisabled: false
+          isOlderDisabled: false
+          messageText: No history recorded yet
+          statsText: ''
+      # A middle group: the pager is enabled both ways, the frame comes from
+      # the group frame, and the stats read peak, latest and sample count.
+      - params:
+          - detail:
+              group:
+                windowEndAt: 1787918000000
+                windowStartAt: 1787900000000
+              groupCount: 3
+              groupIndex: 1
+              samples:
+                - fetchedAt: 1787900000000
+                  usedPercent: 0
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+                - fetchedAt: 1787901234567
+                  usedPercent: 71.5
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+                - fetchedAt: 1787903600000
+                  usedPercent: 40
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+            errorMessage: ''
+            groupIndex: 1
+            isLoading: false
+        result:
+          bodyKind: chart
+          frameEndAt: 1787918000000
+          frameStartAt: 1787900000000
+          groupLabel: Group 2 of 3
+          isNewerDisabled: false
+          isOlderDisabled: false
+          messageText: ''
+          statsText: Peak 71.5%. Latest 40%. 3 samples
+      # The newest group: Newer is disabled.
+      - params:
+          - detail:
+              group:
+                windowEndAt: 1787918000000
+                windowStartAt: 1787900000000
+              groupCount: 3
+              groupIndex: 0
+              samples:
+                - fetchedAt: 1787900000000
+                  usedPercent: 0
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+                - fetchedAt: 1787903600000
+                  usedPercent: 40
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+            errorMessage: ''
+            groupIndex: 0
+            isLoading: false
+        result:
+          bodyKind: chart
+          frameEndAt: 1787918000000
+          frameStartAt: 1787900000000
+          groupLabel: Group 1 of 3
+          isNewerDisabled: true
+          isOlderDisabled: false
+          messageText: ''
+          statsText: Peak 40%. Latest 40%. 2 samples
+      # The oldest group: Older is disabled.
+      - params:
+          - detail:
+              group:
+                windowEndAt: 1787918000000
+                windowStartAt: 1787900000000
+              groupCount: 3
+              groupIndex: 2
+              samples:
+                - fetchedAt: 1787900000000
+                  usedPercent: 0
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+            errorMessage: ''
+            groupIndex: 2
+            isLoading: false
+        result:
+          bodyKind: chart
+          frameEndAt: 1787918000000
+          frameStartAt: 1787900000000
+          groupLabel: Group 3 of 3
+          isNewerDisabled: false
+          isOlderDisabled: true
+          messageText: ''
+          statsText: Peak 0%. Latest 0%. 1 sample
+      # Without a group frame the frame falls back to the first sample's own
+      # window bounds.
+      - params:
+          - detail:
+              groupCount: 1
+              groupIndex: 0
+              samples:
+                - fetchedAt: 1787903600000
+                  usedPercent: 12.5
+                  windowEndAt: 1787921600000
+                  windowKind: weekly_limit
+                  windowStartAt: 1787835200000
+            errorMessage: ''
+            groupIndex: 0
+            isLoading: false
+        result:
+          bodyKind: chart
+          frameEndAt: 1787921600000
+          frameStartAt: 1787835200000
+          groupLabel: Group 1 of 1
+          isNewerDisabled: true
+          isOlderDisabled: true
+          messageText: ''
+          statsText: Peak 12.5%. Latest 12.5%. 1 sample

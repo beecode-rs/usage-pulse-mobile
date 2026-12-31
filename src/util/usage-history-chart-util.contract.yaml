@@ -1,0 +1,178 @@
+# Contract for UsageHistoryChartUtil, the geometry behind the usage history
+# chart, through a harness that owns the instance (the contractor skips
+# array items, so resolvePlotPoints is pinned as the flat "x,y x,y" attribute
+# the polyline draws from; every other method passes through unchanged).
+# The chart is a 360x120 viewBox with a 34 px gutter on the left for
+# the grid labels and 4 px padding on every side, so the plot box spans
+# x 38..356 and y 4..116. Three horizontal grid lines sit at 100%, 50% and
+# 0% (y 4, 60, 116) with their right-aligned labels in the gutter.
+# resolvePlotPoints maps each recorded sample into the box: x by its
+# fetchedAt position inside the window frame, y by its usedPercent (100% at
+# the top). Both axes clamp to the box, so a sample fetched after the frame
+# or over 100% lands on the box edge rather than outside, and a zero-length
+# frame places every sample at the left edge. resolvePopupPosition centers
+# the 48x30 popup above the tapped point with a 6 px gap, clamped inside the
+# viewBox, and flips it below the point when there is no room above (a 100%
+# sample sits at y 4, so its popup opens underneath).
+# The terms mirror the desktop usage-history-chart-service contract so both
+# apps draw the same chart. Instants are pinned as offsets inside a
+# 5 hour frame starting at 1787900000000.
+subject: usageHistoryChartUtilContractHarness
+module: ./__tests__/_usage-history-chart-util-contract-harness.js
+subjectType: function
+methods:
+  resolveGridLinePercents:
+    terms:
+      # Grid lines at the top, middle and bottom of the percent axis.
+      - params: []
+        result: [100, 50, 0]
+  resolveGridLineXs:
+    terms:
+      # Lines span the plot box; labels sit in the gutter, right-aligned.
+      - params: []
+        result:
+          labelX: 30
+          x1: 38
+          x2: 356
+  resolveGridLineYs:
+    terms:
+      # 100% at the top edge, 0% at the bottom edge of the plot box.
+      - params: []
+        result: [4, 60, 116]
+  resolvePeakUsedPercent:
+    terms:
+      # The peak is the highest usedPercent across the samples.
+      - params:
+          - samples:
+              - fetchedAt: 1787900000000
+                usedPercent: 0
+              - fetchedAt: 1787901234567
+                usedPercent: 71.5
+              - fetchedAt: 1787916400000
+                usedPercent: 40
+        result: 71.5
+      # A sample over 100% is still the peak: the caller shows the real value.
+      - params:
+          - samples:
+              - fetchedAt: 1787900000000
+                usedPercent: 120
+              - fetchedAt: 1787903600000
+                usedPercent: 100
+        result: 120
+      # No samples: the peak reads 0.
+      - params:
+          - samples: []
+        result: 0
+  resolvePlotPointsAttribute:
+    terms:
+      # Start, exact middle and end of the frame land at the left edge, the
+      # horizontal middle and the right edge; 0% sits on the bottom edge,
+      # 50% in the middle and 100% on the top edge.
+      - params:
+          - samples:
+              - fetchedAt: 1787900000000
+                usedPercent: 0
+              - fetchedAt: 1787909000000
+                usedPercent: 50
+              - fetchedAt: 1787918000000
+                usedPercent: 100
+            windowEndAt: 1787918000000
+            windowStartAt: 1787900000000
+        result: '38,116 197,60 356,4'
+      # One hour into a 5 hour frame is a fifth of the width; 40% of the
+      # height measured from the bottom.
+      - params:
+          - samples:
+              - fetchedAt: 1787903600000
+                usedPercent: 40
+            windowEndAt: 1787918000000
+            windowStartAt: 1787900000000
+        result: '101.6,71.19999999999999'
+      # Samples outside the frame clamp to the box edge on both axes: one
+      # before the frame start and under 0% lands bottom-left, one after the
+      # frame end and over 100% lands top-right.
+      - params:
+          - samples:
+              - fetchedAt: 1787899940000
+                usedPercent: -5
+              - fetchedAt: 1787918060000
+                usedPercent: 120
+            windowEndAt: 1787918000000
+            windowStartAt: 1787900000000
+        result: '38,116 356,4'
+      # A zero-length frame places every sample at the left edge.
+      - params:
+          - samples:
+              - fetchedAt: 1787903600000
+                usedPercent: 40
+            windowEndAt: 1787900000000
+            windowStartAt: 1787900000000
+        result: '38,71.19999999999999'
+      # No samples: no points.
+      - params:
+          - samples: []
+            windowEndAt: 1787918000000
+            windowStartAt: 1787900000000
+        result: ''
+  resolvePointsAttribute:
+    terms:
+      # The polyline points attribute is "x,y" pairs joined by spaces.
+      - params:
+          - points:
+              - x: 38
+                y: 116
+              - x: 197
+                y: 60
+              - x: 356
+                y: 4
+        result: '38,116 197,60 356,4'
+      # No points: an empty attribute, so nothing is drawn.
+      - params:
+          - points: []
+        result: ''
+  resolvePopupPosition:
+    terms:
+      # No tapped sample: no popup.
+      - params:
+          - points:
+              - x: 197
+                y: 60
+            tappedSampleIndex: !undefined
+        result: !undefined
+      # An index past the points: no popup.
+      - params:
+          - points:
+              - x: 197
+                y: 60
+            tappedSampleIndex: 9
+        result: !undefined
+      # A 50% sample mid-frame: the 48 px wide popup centers on the point
+      # (173 = 197 - 24) and its 30 px box opens 6 px above (60 - 6 - 30).
+      - params:
+          - points:
+              - x: 197
+                y: 60
+            tappedSampleIndex: 0
+        result:
+          x: 173
+          y: 24
+      # A 100% sample at the top right edge: not enough room above, so the
+      # popup flips 6 px below the point; x clamps so the box stays inside.
+      - params:
+          - points:
+              - x: 356
+                y: 4
+            tappedSampleIndex: 0
+        result:
+          x: 312
+          y: 10
+      # A 0% sample at the bottom left edge: x clamps to 0 on the left and
+      # the popup opens above.
+      - params:
+          - points:
+              - x: 38
+                y: 116
+            tappedSampleIndex: 0
+        result:
+          x: 14
+          y: 80

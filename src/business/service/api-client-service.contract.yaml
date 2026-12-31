@@ -8,7 +8,9 @@
 # 200 body the zod schema rejects maps to invalid-response. The harness
 # stubs the global fetch per scenario; the timeout scenario installs fake
 # timers and advances them past constant.apiClient.timeoutMs so the real
-# AbortController wiring is exercised end to end.
+# AbortController wiring is exercised end to end. The tracker history
+# request posts { groupIndex, trackerId, windowKind } to the history route
+# and parses the UsageHistoryGroupDetailModel answer the same way.
 subject: apiClientServiceContractHarness
 module: ./__tests__/_api-client-service-contract-harness.js
 subjectType: function
@@ -100,6 +102,76 @@ methods:
               token: pairing-token
         result:
           error: timeout
+          success: false
+  fetchTrackerHistoryRequestWhenOk:
+    terms:
+      # A history request posts the group index, tracker id and window kind as
+      # a json body with the bearer token to the tracker history route and
+      # parses the history detail (group bounds, group count and index, and
+      # the samples oldest first) the desktop answers with.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            groupIndex: 0
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          body: '{"groupIndex":0,"trackerId":"tracker-zai","windowKind":"mcp_quota"}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            success: true
+          url: 'http://192.168.1.10:8787/api/tracker/history'
+      # Older groups are addressed by their index: index 2 is the third
+      # oldest group.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            groupIndex: 2
+            trackerId: tracker-zai
+            windowKind: weekly_limit
+        result:
+          body: '{"groupIndex":2,"trackerId":"tracker-zai","windowKind":"weekly_limit"}'
+          hasAuthorizationHeader: true
+          hasJsonContentType: true
+          method: POST
+          result:
+            success: true
+          url: 'http://192.168.1.10:8787/api/tracker/history'
+  fetchTrackerHistoryWhenInvalidResponse:
+    terms:
+      # A desktop too old to know the route answers 404 not-found; the body
+      # fails the history schema and maps to invalid-response, so the screen
+      # shows "could not load" against an outdated desktop.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: pairing-token
+            groupIndex: 0
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          error: invalid-response
+          success: false
+  fetchTrackerHistoryWhenUnauthorized:
+    terms:
+      # A wrong token maps to unauthorized without touching the body.
+      - params:
+          - config:
+              host: 192.168.1.10
+              port: 8787
+              token: wrong-token
+            groupIndex: 0
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          error: unauthorized
           success: false
   interruptSessionRequestWhenOk:
     terms:

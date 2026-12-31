@@ -3,8 +3,10 @@ import { type AppStateModel } from '@/business/model/app-state-model'
 import { type ConnectionConfig } from '@/business/model/connection-config-model'
 import { type MobileStateResponse, type MobileWsMessage } from '@/business/model/mobile-api-model'
 import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
+import { type UsageHistoryGroupDetailModel } from '@/business/model/usage-history-model'
 import { type UsageSnapshot } from '@/business/model/usage-model'
 import { type WsNotificationMessage } from '@/business/model/ws-client-model'
+import { UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
 import { ApiClientService } from '@/business/service/api-client-service'
 import { BackgroundConnectionService } from '@/business/service/background-connection-service'
 import { connectionConfigService } from '@/business/service/connection-config-service'
@@ -69,6 +71,25 @@ export class StateSyncService {
     this._pendingState = undefined
     this._applyPendingState({ pendingState })
     this._wsClient.reconnectIfStale()
+  }
+
+  async fetchTrackerHistory(params: {
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }): Promise<UsageHistoryGroupDetailModel | undefined> {
+    const { groupIndex, trackerId, windowKind } = params
+    const historyResult = await this._runCommandBySavedConfig({
+      runCommand: (config) => {
+        return this._apiClient.fetchTrackerHistory({ config, groupIndex, trackerId, windowKind })
+      },
+    })
+
+    if (historyResult?.success !== true) {
+      return undefined
+    }
+
+    return historyResult.data
   }
 
   async interruptSession(params: { hostId?: string; sessionId: string }): Promise<boolean> {

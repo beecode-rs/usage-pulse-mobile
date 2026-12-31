@@ -4,15 +4,18 @@ import { type ApiClientResult } from '@/business/model/api-client-model'
 import { type ConnectionConfig } from '@/business/model/connection-config-model'
 import { type MobileStateResponse } from '@/business/model/mobile-api-model'
 import { ApiClientService } from '@/business/service/api-client-service'
+import { type UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
 import { constant } from '@/util/constant'
 
 const fetchMock = vi.fn()
 
 vi.stubGlobal('fetch', fetchMock)
 
+const EMPTY_HISTORY_RESPONSE = { groupCount: 0, groupIndex: 0, samples: [] }
+
 const recordCommandRequest = async (params: {
   config: ConnectionConfig
-  sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<MobileStateResponse>>
+  sendCommand: (config: ConnectionConfig) => Promise<ApiClientResult<unknown>>
 }) => {
   const { config, sendCommand } = params
   fetchMock.mockImplementation(() => {
@@ -96,6 +99,61 @@ export const apiClientServiceContractHarness = {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'))
 
     return await new ApiClientService().fetchHealth({ config })
+  },
+
+  fetchTrackerHistoryRequestWhenOk: async (params: {
+    config: ConnectionConfig
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { config, groupIndex, trackerId, windowKind } = params
+    fetchMock.mockImplementation(() => {
+      return Promise.resolve(new Response(JSON.stringify(EMPTY_HISTORY_RESPONSE), { status: 200 }))
+    })
+
+    const result = await new ApiClientService().fetchTrackerHistory({ config, groupIndex, trackerId, windowKind })
+    const firstCall = fetchMock.mock.calls[0]
+    const headers = firstCall?.[1]?.headers as Record<string, string> | undefined
+
+    return {
+      body: firstCall?.[1]?.body,
+      hasAuthorizationHeader: headers?.Authorization === `Bearer ${config.token}`,
+      hasJsonContentType: headers?.['content-type'] === 'application/json',
+      method: firstCall?.[1]?.method,
+      result,
+      url: firstCall?.[0],
+    }
+  },
+
+  fetchTrackerHistoryWhenInvalidResponse: async (params: {
+    config: ConnectionConfig
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { config, groupIndex, trackerId, windowKind } = params
+    fetchMock.mockImplementation(() => {
+      return Promise.resolve(
+        new Response(JSON.stringify({ sessions: null, usage: { providers: [] } }), { status: 200 }),
+      )
+    })
+
+    return await new ApiClientService().fetchTrackerHistory({ config, groupIndex, trackerId, windowKind })
+  },
+
+  fetchTrackerHistoryWhenUnauthorized: async (params: {
+    config: ConnectionConfig
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { config, groupIndex, trackerId, windowKind } = params
+    fetchMock.mockImplementation(() => {
+      return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    })
+
+    return await new ApiClientService().fetchTrackerHistory({ config, groupIndex, trackerId, windowKind })
   },
 
   interruptSessionRequestWhenOk: async (params: { config: ConnectionConfig; hostId?: string; sessionId: string }) => {

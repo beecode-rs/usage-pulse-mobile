@@ -3,9 +3,11 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import { UsageActivityStatus } from '@/business/enum/usage-activity-status-enum'
 import { useTheme } from '@/business/hook/use-theme'
+import { type UsageHistoryTargetModel } from '@/business/model/usage-history-model'
 import { type ProviderSnapshot, type UsageWindow } from '@/business/model/usage-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
+import { usageWindowKindService } from '@/business/service/usage-window-kind-service'
 import { UsageStalenessUtil } from '@/business/util/usage-staleness-util'
 import { ZaiPeakUtil } from '@/business/util/zai-peak-util'
 import { constant } from '@/util/constant'
@@ -134,9 +136,10 @@ const resolveVisibleWindows = (params: {
 export const UsageTrackerCard = (props: {
   isActive: boolean
   nowMs: number
+  onHistoryPress: (target: UsageHistoryTargetModel) => void
   providerSnapshot: ProviderSnapshot
 }): ReactElement => {
-  const { isActive, nowMs, providerSnapshot } = props
+  const { isActive, nowMs, onHistoryPress, providerSnapshot } = props
   const [isQuotaSelected, setIsQuotaSelected] = useState(false)
   const theme = useTheme()
   const styles = createStyles({ theme })
@@ -160,7 +163,26 @@ export const UsageTrackerCard = (props: {
   const visibleWindows = resolveVisibleWindows({ isQuotaSelected, quotaWindows, sessionWindows })
 
   const renderWindowMeter = (usageWindow: UsageWindow): ReactElement => {
-    return <UsageWindowMeter key={usageWindow.label} nowMs={nowMs} usageWindow={usageWindow} />
+    const windowKind = usageWindowKindService.resolveKind({ label: usageWindow.label })
+
+    return (
+      <UsageWindowMeter
+        key={usageWindow.label}
+        nowMs={nowMs}
+        onHistoryPress={
+          windowKind === undefined
+            ? undefined
+            : () => {
+                onHistoryPress({
+                  trackerId: providerSnapshot.trackerId,
+                  trackerName: providerSnapshot.trackerName,
+                  windowKind,
+                })
+              }
+        }
+        usageWindow={usageWindow}
+      />
+    )
   }
 
   const handleRefreshPress = (): void => {

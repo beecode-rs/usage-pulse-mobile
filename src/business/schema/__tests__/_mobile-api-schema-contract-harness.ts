@@ -2,6 +2,7 @@ import {
   mobileHealthResponseSchema,
   mobileStateResponseSchema,
   mobileWsMessageSchema,
+  trackerHistoryResponseSchema,
 } from '@/business/schema/mobile-api-schema'
 
 const resolveSortedValue = (value: unknown): unknown => {
@@ -52,6 +53,26 @@ export const mobileApiSchemaContractHarness = {
   parseStateResponseJson: (params: { response: unknown }) => {
     const { response } = params
     const parsed = mobileStateResponseSchema.safeParse(response)
+
+    if (parsed.success) {
+      return { dataJson: stringifySorted(parsed.data), success: true }
+    }
+
+    return { success: false }
+  },
+  parseTrackerHistoryResponse: (params: { response: unknown }) => {
+    const { response } = params
+    const parsed = trackerHistoryResponseSchema.safeParse(response)
+
+    if (parsed.success) {
+      return { data: parsed.data, success: true }
+    }
+
+    return { success: false }
+  },
+  parseTrackerHistoryResponseJson: (params: { response: unknown }) => {
+    const { response } = params
+    const parsed = trackerHistoryResponseSchema.safeParse(response)
 
     if (parsed.success) {
       return { dataJson: stringifySorted(parsed.data), success: true }

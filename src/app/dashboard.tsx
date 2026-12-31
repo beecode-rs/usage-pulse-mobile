@@ -11,6 +11,7 @@ import { useTheme } from '@/business/hook/use-theme'
 import { type SessionInfo } from '@/business/model/session-model'
 import { type ThemePalette } from '@/business/model/theme-model'
 import { type ProviderSnapshot } from '@/business/model/usage-model'
+import { type UsageHistoryTargetModel } from '@/business/model/usage-history-model'
 import { sessionLayoutService } from '@/business/service/session-layout-service'
 import { stateSyncServiceSingleton } from '@/business/service/state-sync-service'
 import { useAppActivityStore } from '@/business/store/app-activity-store'
@@ -111,12 +112,20 @@ export default function DashboardScreen(): ReactElement {
     router.push('/about')
   }
 
+  const handleHistoryPress = (target: UsageHistoryTargetModel): void => {
+    router.push({
+      pathname: '/history',
+      params: { trackerId: target.trackerId, trackerName: target.trackerName, windowKind: target.windowKind },
+    })
+  }
+
   const renderTrackerCard = (providerSnapshot: ProviderSnapshot): ReactElement => {
     return (
       <UsageTrackerCard
         isActive={isActive}
         key={providerSnapshot.trackerId}
         nowMs={nowMs}
+        onHistoryPress={handleHistoryPress}
         providerSnapshot={providerSnapshot}
       />
     )

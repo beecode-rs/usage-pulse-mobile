@@ -16,6 +16,8 @@ import {
   type MobileWsMessage,
   UsageWarningReason,
 } from '@/business/model/mobile-api-model'
+import { type UsageHistoryGroupDetailModel } from '@/business/model/usage-history-model'
+import { UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
 import { StateSyncService } from '@/business/service/state-sync-service'
 import { useAppStateStore } from '@/business/store/app-state-store'
 
@@ -32,6 +34,11 @@ const commandMocks = vi.hoisted(() => {
     pendingResponse: undefined as Promise<void> | undefined,
     connectedUrls: [] as string[],
     isWsFresh: false,
+    fetchTrackerHistoryParams: [] as { groupIndex: number; trackerId: string; windowKind: UsageWindowKindMapper }[],
+    historyResult: {
+      data: { groupCount: 0, groupIndex: 0, samples: [] },
+      success: true,
+    } as ApiClientResult<UsageHistoryGroupDetailModel>,
     interruptSessionParams: [] as { hostId?: string; sessionId: string }[],
     refreshSessionsParams: [] as SavedConfig[],
     refreshTrackerParams: [] as { trackerId: string }[],
@@ -122,6 +129,16 @@ vi.mock('@/business/service/api-client-service', () => {
         commandMocks.healthRequestCount += 1
 
         return Promise.resolve({ success: commandMocks.isHealthy })
+      }
+
+      fetchTrackerHistory(params: {
+        groupIndex: number
+        trackerId: string
+        windowKind: UsageWindowKindMapper
+      }): Promise<typeof commandMocks.historyResult> {
+        commandMocks.fetchTrackerHistoryParams.push(params)
+
+        return Promise.resolve(commandMocks.historyResult)
       }
 
       async refreshSessions(params: { config: SavedConfig }): Promise<typeof commandMocks.result> {
@@ -217,6 +234,8 @@ const resetCommandMocks = (params: { config?: { host: string; port: number; toke
   commandMocks.pendingConfig = undefined
   commandMocks.pendingResponse = undefined
   commandMocks.isWsFresh = false
+  commandMocks.fetchTrackerHistoryParams = []
+  commandMocks.historyResult = { data: { groupCount: 0, groupIndex: 0, samples: [] }, success: true }
   commandMocks.interruptSessionParams = []
   commandMocks.refreshSessionsParams = []
   commandMocks.refreshTrackerParams = []
@@ -265,6 +284,32 @@ const stuckWaitingSession: MobileSessionWaitingMessage['session'] = {
   sessionId: 'ses_d756a814dffeIyptsHzYwcI08H',
   startedAt: 1_796_221_382_840,
   status: SessionStatusMapper.WAITING,
+}
+
+const runFetchTrackerHistoryScenario = async (params: {
+  config?: SavedConfig
+  groupIndex: number
+  historyResult?: ApiClientResult<UsageHistoryGroupDetailModel>
+  trackerId: string
+  windowKind: UsageWindowKindMapper
+}) => {
+  const { config, groupIndex, historyResult, trackerId, windowKind } = params
+  resetCommandMocks({ config })
+
+  if (historyResult !== undefined) {
+    commandMocks.historyResult = historyResult
+  }
+
+  resetStore()
+  const resolvedDetail = await new StateSyncService().fetchTrackerHistory({ groupIndex, trackerId, windowKind })
+  const { usage } = useAppStateStore.getState()
+
+  return {
+    fetchTrackerHistoryParams: commandMocks.fetchTrackerHistoryParams,
+    isDetailResolved: resolvedDetail !== undefined,
+    resolvedGroupCount: resolvedDetail?.groupCount ?? null,
+    usage: usage ?? null,
+  }
 }
 
 const runInterruptScenario = async (params: {
@@ -476,6 +521,64 @@ export const stateSyncContractHarness = {
     } finally {
       vi.useRealTimers()
     }
+  },
+
+  fetchTrackerHistoryWhenDispatched: async (params: {
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { groupIndex, trackerId, windowKind } = params
+
+    return await runFetchTrackerHistoryScenario({
+      config: savedConfig,
+      groupIndex,
+      historyResult: {
+        data: {
+          group: { windowEndAt: 1_787_918_000_000, windowStartAt: 1_787_900_000_000 },
+          groupCount: 3,
+          groupIndex: 1,
+          samples: [
+            {
+              fetchedAt: 1_787_900_000_000,
+              usedPercent: 0,
+              windowEndAt: 1_787_918_000_000,
+              windowKind,
+              windowStartAt: 1_787_900_000_000,
+            },
+          ],
+        },
+        success: true,
+      },
+      trackerId,
+      windowKind,
+    })
+  },
+
+  fetchTrackerHistoryWhenFailed: async (params: {
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { groupIndex, trackerId, windowKind } = params
+
+    return await runFetchTrackerHistoryScenario({
+      config: savedConfig,
+      groupIndex,
+      historyResult: { error: ApiClientErrorMapper.TIMEOUT, success: false },
+      trackerId,
+      windowKind,
+    })
+  },
+
+  fetchTrackerHistoryWhenNoConfig: async (params: {
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }) => {
+    const { groupIndex, trackerId, windowKind } = params
+
+    return await runFetchTrackerHistoryScenario({ groupIndex, trackerId, windowKind })
   },
 
   idleGroupThreshold: async (params: { source: string }) => {

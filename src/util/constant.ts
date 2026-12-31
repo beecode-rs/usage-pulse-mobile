@@ -1,6 +1,7 @@
 import { ProviderIdMapper } from '@/business/enum/provider-id-mapper-enum'
 import { SoundNameMapper } from '@/business/enum/sound-name-mapper-enum'
 import { ThemeModeMapper } from '@/business/enum/theme-mode-mapper-enum'
+import { UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
 
 export const constant = {
   about: {
@@ -47,6 +48,7 @@ export const constant = {
   },
   icon: {
     defaultSizePx: 15,
+    historySizePx: 12,
     subagentToggleSizePx: 14,
   },
   notification: {
@@ -129,6 +131,27 @@ export const constant = {
     timeoutMs: 10_000,
     versionTagPrefixRegex: /^v/,
   },
+  usageHistory: {
+    chart: {
+      gridLabelGutterPx: 34,
+      heightPx: 120,
+      hoveredPointRadiusPx: 3,
+      hoverHitRadiusPx: 7,
+      maxUsedPercent: 100,
+      paddingPx: 4,
+      pointRadiusPx: 2,
+      popup: {
+        cornerRadiusPx: 4,
+        heightPx: 30,
+        offsetPx: 6,
+        paddingPx: 6,
+        percentLineYPx: 10,
+        timeLineYPx: 20,
+        widthPx: 48,
+      },
+      widthPx: 360,
+    },
+  },
   usageMeter: {
     fiveHourWindowMs: 5 * 60 * 60 * 1000,
     paceOnPaceBandPercent: 5,
@@ -149,6 +172,13 @@ export const constant = {
     refreshProgressBarHeightPx: 2,
     refreshProgressBarMinTickMs: 1000,
     refreshProgressBarStepPercent: 1,
+  },
+  usageWindowKind: {
+    labels: {
+      [UsageWindowKindMapper.FIVE_HOUR_WINDOW]: '5-hour window',
+      [UsageWindowKindMapper.MCP_QUOTA]: 'MCP quota',
+      [UsageWindowKindMapper.WEEKLY_LIMIT]: 'Weekly',
+    },
   },
   wsClient: {
     maxReconnectDelayMs: 30000,

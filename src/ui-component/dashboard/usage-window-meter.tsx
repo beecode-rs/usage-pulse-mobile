@@ -10,9 +10,11 @@ import { UsagePaceUtil } from '@/util/usage-pace-util'
 import { usageMeterUtil } from '@/util/usage-meter-util'
 import { usageSeverityUtil } from '@/util/usage-severity-util'
 import { UsageBar } from '@/ui-component/dashboard/usage-bar'
+import { UsageHistoryButton } from '@/ui-component/dashboard/usage-history-button'
 
 type UsageWindowMeterProps = {
   nowMs: number
+  onHistoryPress?: () => void
   usageWindow: UsageWindow
 }
 
@@ -34,7 +36,7 @@ const resolveResetValueText = (params: { nowMs: number; resetAt?: number }): str
 }
 
 export const UsageWindowMeter = (props: UsageWindowMeterProps): ReactElement => {
-  const { nowMs, usageWindow } = props
+  const { nowMs, onHistoryPress, usageWindow } = props
   const theme = useTheme()
   const styles = createStyles({ theme })
   const windowMs = usageWindow.windowMs ?? constant.usageMeter.fiveHourWindowMs
@@ -51,7 +53,10 @@ export const UsageWindowMeter = (props: UsageWindowMeterProps): ReactElement => 
 
   return (
     <View style={styles.meter}>
-      <Text style={styles.meterTitle}>{usageWindow.label}</Text>
+      <View style={styles.meterTitleRow}>
+        <Text style={styles.meterTitle}>{usageWindow.label}</Text>
+        {onHistoryPress !== undefined && <UsageHistoryButton label={usageWindow.label} onPress={onHistoryPress} />}
+      </View>
       <UsageBar
         accessibilityLabel={`${usageWindow.label} usage meter`}
         fillColor={fillColor}
@@ -83,8 +88,14 @@ const createStyles = (params: { theme: ThemePalette }) => {
     },
     meterTitle: {
       color: theme.text,
+      flex: 1,
       fontSize: 13,
       fontWeight: '500',
+    },
+    meterTitleRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 8,
     },
   })
 }

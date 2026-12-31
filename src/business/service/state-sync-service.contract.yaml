@@ -16,7 +16,8 @@
 # the response (see its terms). The session commands follow the same shape:
 # refreshSessions applies its response and also resolves with the fresh
 # sessions snapshot, interruptSession only reports whether the desktop
-# accepted the stop. The api client and the connection config service are
+# accepted the stop. fetchTrackerHistory only hands its answer back (see its
+# terms). The api client and the connection config service are
 # module mocks in the harness.
 subject: stateSyncContractHarness
 module: ./__tests__/_state-sync-service-contract-harness.js
@@ -908,6 +909,57 @@ methods:
           finishedAtBySessionId:
             session-7: 2000
           isKeptOnError: true
+  # fetchTrackerHistory loads the saved connection config and sends the
+  # history request (group index, tracker id, window kind) through the api
+  # client. Unlike the tracker commands it never touches the app state store:
+  # history is a read-only view, so the answer is handed back to the caller
+  # and nothing is applied. A failed request or a missing config resolves to
+  # undefined so the screen shows "could not load".
+  fetchTrackerHistoryWhenDispatched:
+    terms:
+      # With a saved config the request reaches the api client with its
+      # params, the detail is resolved, and the store is untouched.
+      - params:
+          - groupIndex: 1
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          fetchTrackerHistoryParams:
+            - groupIndex: 1
+              trackerId: tracker-zai
+              windowKind: mcp_quota
+          isDetailResolved: true
+          resolvedGroupCount: 3
+          usage: null
+  fetchTrackerHistoryWhenFailed:
+    terms:
+      # A failed request (here a timeout) resolves to undefined and leaves
+      # the store untouched.
+      - params:
+          - groupIndex: 0
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          fetchTrackerHistoryParams:
+            - groupIndex: 0
+              trackerId: tracker-zai
+              windowKind: mcp_quota
+          isDetailResolved: false
+          resolvedGroupCount: null
+          usage: null
+  fetchTrackerHistoryWhenNoConfig:
+    terms:
+      # Without a saved config the request never reaches the api client and
+      # resolves to undefined.
+      - params:
+          - groupIndex: 0
+            trackerId: tracker-zai
+            windowKind: mcp_quota
+        result:
+          fetchTrackerHistoryParams: []
+          isDetailResolved: false
+          resolvedGroupCount: null
+          usage: null
   # The desktop's idle group threshold arrives with a full state over the
   # socket, over HTTP, or while the app is in the background. The section
   # snapshots carry none and keep it; a full state without one (a switch to an

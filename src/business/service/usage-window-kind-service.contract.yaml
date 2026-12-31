@@ -1,0 +1,61 @@
+# Contract for usageWindowKindService, the bridge between the usage window
+# labels the desktop sends on the wire ("MCP quota", "Weekly", "5-hour
+# window") and the UsageWindowKindMapper values the history route takes
+# ("mcp_quota", "weekly_limit", "five_hour_window"). The mobile UsageWindow
+# carries only a label, so the dashboard history button resolves the kind
+# from it; the history route validates the kind query param back from its
+# value; the screen turns the kind into the label for its header.
+# resolveKind returns undefined for a label without a kind (for example the
+# "5h" pane toggle text), which hides the history button.
+# The labels mirror the desktop constant.usageWindowKind.labels so both apps
+# match the same wire labels.
+subject: usageWindowKindService
+module: ./usage-window-kind-service.js
+subjectType: function
+methods:
+  resolveKind:
+    terms:
+      # Each wire label maps to its kind value.
+      - params:
+          - label: 5-hour window
+        result: five_hour_window
+      - params:
+          - label: MCP quota
+        result: mcp_quota
+      - params:
+          - label: Weekly
+        result: weekly_limit
+      # A label without a kind has no history: the pane toggle text and an
+      # empty label resolve to undefined.
+      - params:
+          - label: 5h
+        result: !undefined
+      - params:
+          - label: ''
+        result: !undefined
+  resolveKindByValue:
+    terms:
+      # A valid kind value (from the history route query) is accepted.
+      - params:
+          - value: weekly_limit
+        result: weekly_limit
+      # A display label is not a kind value.
+      - params:
+          - value: Weekly
+        result: !undefined
+      # An unknown value resolves to undefined, so the route falls back.
+      - params:
+          - value: quota
+        result: !undefined
+  resolveLabel:
+    terms:
+      # Each kind maps back to its wire label for the screen header.
+      - params:
+          - windowKind: five_hour_window
+        result: 5-hour window
+      - params:
+          - windowKind: mcp_quota
+        result: MCP quota
+      - params:
+          - windowKind: weekly_limit
+        result: Weekly

@@ -3,8 +3,17 @@ import { type z } from 'zod'
 import { ApiClientErrorMapper } from '@/business/enum/api-client-error-mapper-enum'
 import { type ApiClientResult } from '@/business/model/api-client-model'
 import { type ConnectionConfig } from '@/business/model/connection-config-model'
-import { type MobileHealthResponse, type MobileStateResponse } from '@/business/model/mobile-api-model'
-import { mobileHealthResponseSchema, mobileStateResponseSchema } from '@/business/schema/mobile-api-schema'
+import {
+  type MobileHealthResponse,
+  type MobileStateResponse,
+  type TrackerHistoryResponse,
+} from '@/business/model/mobile-api-model'
+import {
+  mobileHealthResponseSchema,
+  mobileStateResponseSchema,
+  trackerHistoryResponseSchema,
+} from '@/business/schema/mobile-api-schema'
+import { UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
 import { constant } from '@/util/constant'
 
 export class ApiClientService {
@@ -12,6 +21,22 @@ export class ApiClientService {
     const { config } = params
 
     return this._requestParsedByPath({ config, path: '/api/health', schema: mobileHealthResponseSchema })
+  }
+
+  async fetchTrackerHistory(params: {
+    config: ConnectionConfig
+    groupIndex: number
+    trackerId: string
+    windowKind: UsageWindowKindMapper
+  }): Promise<ApiClientResult<TrackerHistoryResponse>> {
+    const { config, groupIndex, trackerId, windowKind } = params
+
+    return this._requestParsedByPath({
+      body: { groupIndex, trackerId, windowKind },
+      config,
+      path: '/api/tracker/history',
+      schema: trackerHistoryResponseSchema,
+    })
   }
 
   async interruptSession(params: {

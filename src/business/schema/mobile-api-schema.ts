@@ -4,7 +4,12 @@ import { ProviderIdMapper } from '@/business/enum/provider-id-mapper-enum'
 import { SessionProviderMapper } from '@/business/enum/session-provider-mapper-enum'
 import { SessionStatusMapper } from '@/business/enum/session-status-mapper-enum'
 import { UsageActivityStatus } from '@/business/enum/usage-activity-status-enum'
-import { type MobileWsMessage, UsageWarningReason } from '@/business/model/mobile-api-model'
+import { UsageWindowKindMapper } from '@/business/enum/usage-window-kind-mapper-enum'
+import {
+  type MobileWsMessage,
+  type TrackerHistoryResponse,
+  UsageWarningReason,
+} from '@/business/model/mobile-api-model'
 
 const usageWindowSchema = z.object({
   label: z.string(),
@@ -31,6 +36,19 @@ const providerSnapshotSchema = z.object({
 })
 const usageSnapshotSchema = z.object({
   providers: z.array(providerSnapshotSchema),
+})
+const usageHistoryGroupSchema = z.object({
+  windowEndAt: z.number(),
+  windowStartAt: z.number(),
+})
+const usageHistorySampleSchema = z.object({
+  fetchedAt: z.number(),
+  totalAmount: z.number().optional(),
+  usedAmount: z.number().optional(),
+  usedPercent: z.number(),
+  windowEndAt: z.number(),
+  windowKind: z.enum(UsageWindowKindMapper),
+  windowStartAt: z.number(),
 })
 const sessionTranscriptStatsSchema = z.object({
   aiTitle: z.string(),
@@ -144,4 +162,11 @@ export const mobileStateResponseSchema = z.object({
   dashboardIdleGroupAfterMs: z.number().optional(),
   sessions: sessionSnapshotSchema.nullable(),
   usage: usageSnapshotSchema,
+})
+
+export const trackerHistoryResponseSchema: z.ZodType<TrackerHistoryResponse> = z.object({
+  group: usageHistoryGroupSchema.optional(),
+  groupCount: z.number(),
+  groupIndex: z.number(),
+  samples: z.array(usageHistorySampleSchema),
 })

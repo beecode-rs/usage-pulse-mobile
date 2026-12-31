@@ -1,4 +1,5 @@
 import { type SessionInfo, type SessionSnapshot } from '@/business/model/session-model'
+import { type UsageHistoryGroupDetailModel } from '@/business/model/usage-history-model'
 import { type UsageSnapshot } from '@/business/model/usage-model'
 
 export enum UsageWarningReason {
@@ -73,3 +74,5 @@ export type MobileStateResponse = {
   sessions: SessionSnapshot | null
   usage: UsageSnapshot
 }
+
+export type TrackerHistoryResponse = UsageHistoryGroupDetailModel

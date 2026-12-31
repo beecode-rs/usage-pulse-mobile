@@ -7,8 +7,9 @@
 # true }, which pins every top-level key only: the runner serializes a result
 # with its own top-level keys, so a nested object (a session inside data)
 # compares as an empty object. A nested field is proven by a Json method
-# (parseWsMessageJson, parseStateResponseJson), whose dataJson is the
-# key-sorted JSON of the parsed value. The ws message schema is a
+# (parseWsMessageJson, parseStateResponseJson, parseTrackerHistoryResponseJson),
+# whose dataJson is the key-sorted JSON of the parsed value. The ws message
+# schema is a
 # discriminated union on `type`: each of the six variants parses from its JSON
 # form (state carries usage plus sessions, with sessions null before the first
 # sessions poll completes; usage-warning carries either the percent pair for
@@ -682,5 +683,87 @@ methods:
       - params:
           - response:
               ok: true
+        result:
+          success: false
+  # The tracker history response mirrors the desktop
+  # usageHistoryGroupDetailSchema: an optional group frame, the group count
+  # and index, and the samples oldest first. Each sample pins its own frame
+  # and kind, and carries totalAmount/usedAmount only when the desktop
+  # recorded them. A sample with an unknown kind, or a body without the
+  # group count, is rejected (the older desktop's 404 not-found body too).
+  parseTrackerHistoryResponseJson:
+    terms:
+      - params:
+          - response:
+              group:
+                windowEndAt: 1787918000000
+                windowStartAt: 1787900000000
+              groupCount: 3
+              groupIndex: 1
+              samples:
+                - fetchedAt: 1787900000000
+                  totalAmount: 100
+                  usedAmount: 0
+                  usedPercent: 0
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+                - fetchedAt: 1787903600000
+                  usedPercent: 40.5
+                  windowEndAt: 1787918000000
+                  windowKind: mcp_quota
+                  windowStartAt: 1787900000000
+        result:
+          dataJson: '{"group":{"windowEndAt":1787918000000,"windowStartAt":1787900000000},"groupCount":3,"groupIndex":1,"samples":[{"fetchedAt":1787900000000,"totalAmount":100,"usedAmount":0,"usedPercent":0,"windowEndAt":1787918000000,"windowKind":"mcp_quota","windowStartAt":1787900000000},{"fetchedAt":1787903600000,"usedPercent":40.5,"windowEndAt":1787918000000,"windowKind":"mcp_quota","windowStartAt":1787900000000}]}'
+          success: true
+      # A tracker without recorded history answers an empty detail with no
+      # group frame.
+      - params:
+          - response:
+              groupCount: 0
+              groupIndex: 0
+              samples: []
+        result:
+          dataJson: '{"groupCount":0,"groupIndex":0,"samples":[]}'
+          success: true
+      # A sample with a window kind the app does not know fails.
+      - params:
+          - response:
+              groupCount: 1
+              groupIndex: 0
+              samples:
+                - fetchedAt: 1
+                  usedPercent: 1
+                  windowEndAt: 2
+                  windowKind: quota
+                  windowStartAt: 0
+        result:
+          success: false
+      # A body without the group count (a 404 not-found error body) fails.
+      - params:
+          - response:
+              groupIndex: 0
+              samples: []
+        result:
+          success: false
+  parseTrackerHistoryResponse:
+    terms:
+      # The top-level keys parse through; nested sample fields are pinned by
+      # parseTrackerHistoryResponseJson.
+      - params:
+          - response:
+              groupCount: 3
+              groupIndex: 1
+              samples: []
+        result:
+          data:
+            groupCount: 3
+            groupIndex: 1
+            samples: []
+          success: true
+      - params:
+          - response:
+              groupIndex: 0
+              samples: []
         result:
           success: false

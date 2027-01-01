@@ -63,9 +63,14 @@ export class UsageHistoryChartUtil {
 
   resolveLineAngleDegrees(params: { from: PlotPoint; to: PlotPoint }): number {
     const { from, to } = params
-
+    const box = this._resolvePlotBox()
+    // Both distances are taken as shares of the plot box: the diagonal from 0 percent at the frame start to
+    // 100 percent at the frame end is 45 degrees, whatever the size of the chart.
+    const timeShare = (to.x - from.x) / (box.rightPx - box.leftPx)
     // The y axis of the viewBox grows downwards, so a line that rises has a positive angle.
-    return (Math.atan2(from.y - to.y, to.x - from.x) * 180) / Math.PI
+    const usedShare = (from.y - to.y) / (box.bottomPx - box.topPx)
+
+    return (Math.atan2(usedShare, timeShare) * 180) / Math.PI
   }
 
   // The stroke of a line of a tone, where the desktop picks a class: the critical color for bad, the good color
@@ -137,13 +142,13 @@ export class UsageHistoryChartUtil {
     }
     if (imaginaryEndPoint.x - lastPoint.x > imaginaryPointMinGapPx) {
       imaginaryPoints.push(imaginaryEndPoint)
-      // The tone of the end line tells how the allowance is paced: nearly flat, it is used up long before
-      // the frame ends; nearly vertical, most of it is left for the rest of the frame.
+      // The tone of the end line compares the allowance left with the time left: flatter than the diagonal of the
+      // plot, less allowance than time is left; steeper, more allowance than time is left.
       lines.push({
         isImaginary: true,
         points: [lastPoint, imaginaryEndPoint],
         tone: this.resolveLineTone({
-          angleDegrees: this._resolveToneAngleDegrees({ from: lastPoint, to: imaginaryEndPoint }),
+          angleDegrees: this.resolveLineAngleDegrees({ from: lastPoint, to: imaginaryEndPoint }),
         }),
       })
     }
@@ -442,21 +447,6 @@ export class UsageHistoryChartUtil {
     }
 
     return box.leftPx + ((at - windowStartAt) / frameMs) * (box.rightPx - box.leftPx)
-  }
-
-  // The tone of a line follows its angle in the proportions of the desktop chart, so a plot of another height
-  // keeps the same colors.
-  protected _resolveToneAngleDegrees(params: { from: PlotPoint; to: PlotPoint }): number {
-    const { from, to } = params
-    const { heightPx, paddingPx } = constant.usageHistory.chart
-    const scaleY =
-      (this._resolvePlotBottomPx({ heightPx }) - paddingPx) /
-      (this._resolvePlotBottomPx({ heightPx: this._heightPx }) - paddingPx)
-
-    return this.resolveLineAngleDegrees({
-      from: { x: from.x, y: from.y * scaleY },
-      to: { x: to.x, y: to.y * scaleY },
-    })
   }
 
   protected _resolveUsedPercentY(params: { box: PlotBox; usedPercent: number }): number {

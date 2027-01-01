@@ -8,8 +8,8 @@
 # The chart body carries the pager (label "Group N of M", Older disabled on
 # the oldest group and Newer disabled on the newest), the window frame (the
 # group frame, falling back to the first sample's own frame), and the stats
-# line "Peak X%. Latest Y%. N samples" (singular "1 sample"). The wording
-# mirrors the desktop history dialog so both apps read the same.
+# line "Latest X%. N samples" (singular "1 sample"), the wording of the
+# desktop history dialog so both apps read the same.
 # Every field is a scalar, so each term pins the whole body.
 subject: usageHistoryViewUtil
 module: ./usage-history-view-util.js
@@ -91,7 +91,7 @@ methods:
           messageText: No history recorded yet
           statsText: ''
       # A middle group: the pager is enabled both ways, the frame comes from
-      # the group frame, and the stats read peak, latest and sample count.
+      # the group frame, and the stats read latest and sample count.
       - params:
           - detail:
               group:
@@ -126,7 +126,7 @@ methods:
           isNewerDisabled: false
           isOlderDisabled: false
           messageText: ''
-          statsText: Peak 71.5%. Latest 40%. 3 samples
+          statsText: Latest 40%. 3 samples
       # The newest group: Newer is disabled.
       - params:
           - detail:
@@ -157,7 +157,7 @@ methods:
           isNewerDisabled: true
           isOlderDisabled: false
           messageText: ''
-          statsText: Peak 40%. Latest 40%. 2 samples
+          statsText: Latest 40%. 2 samples
       # The oldest group: Older is disabled.
       - params:
           - detail:
@@ -183,7 +183,7 @@ methods:
           isNewerDisabled: false
           isOlderDisabled: true
           messageText: ''
-          statsText: Peak 0%. Latest 0%. 1 sample
+          statsText: Latest 0%. 1 sample
       # Without a group frame the frame falls back to the first sample's own
       # window bounds.
       - params:
@@ -207,4 +207,4 @@ methods:
           isNewerDisabled: true
           isOlderDisabled: true
           messageText: ''
-          statsText: Peak 12.5%. Latest 12.5%. 1 sample
+          statsText: Latest 12.5%. 1 sample

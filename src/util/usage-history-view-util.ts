@@ -1,5 +1,4 @@
 import { type UsageHistoryGroupDetailModel, type UsageHistorySampleModel } from '@/business/model/usage-history-model'
-import { UsageHistoryChartUtil } from '@/util/usage-history-chart-util'
 
 type UsageHistoryBodyModel = {
   bodyKind: 'chart' | 'empty' | 'error' | 'loading'
@@ -11,8 +10,6 @@ type UsageHistoryBodyModel = {
   messageText: string
   statsText: string
 }
-
-const usageHistoryChartUtil = new UsageHistoryChartUtil()
 
 const resolveMessageBody = (params: {
   bodyKind: 'empty' | 'error' | 'loading'
@@ -36,10 +33,9 @@ const resolveStatsText = (params: { samples: UsageHistorySampleModel[] }): strin
   const { samples } = params
   const lastSample = samples[samples.length - 1]
   const latestPercent = lastSample === undefined ? 0 : lastSample.usedPercent
-  const peakPercent = usageHistoryChartUtil.resolvePeakUsedPercent({ samples })
   const sampleCountText = samples.length === 1 ? '1 sample' : `${String(samples.length)} samples`
 
-  return `Peak ${String(peakPercent)}%. Latest ${String(latestPercent)}%. ${sampleCountText}`
+  return `Latest ${String(latestPercent)}%. ${sampleCountText}`
 }
 
 export const usageHistoryViewUtil = {

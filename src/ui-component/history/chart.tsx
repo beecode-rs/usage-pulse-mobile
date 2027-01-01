@@ -5,7 +5,6 @@ import Svg, { Circle, G, Line, Polyline, Rect, Text } from 'react-native-svg'
 import { useTheme } from '@/business/hook/use-theme'
 import { type UsageHistorySampleModel } from '@/business/model/usage-history-model'
 import { constant } from '@/util/constant'
-import { timeOfDayUtil } from '@/util/time-of-day-util'
 import { UsageHistoryChartUtil } from '@/util/usage-history-chart-util'
 
 const usageHistoryChartUtil = new UsageHistoryChartUtil()
@@ -18,14 +17,47 @@ export const HistoryChart = (props: {
   const { samples, windowEndAt, windowStartAt } = props
   const theme = useTheme()
   const [tappedSampleIndex, setTappedSampleIndex] = useState<number | undefined>(undefined)
+  const [tappedTimeMarkIndex, setTappedTimeMarkIndex] = useState<number | undefined>(undefined)
   const { heightPx, hoveredPointRadiusPx, hoverHitRadiusPx, pointRadiusPx, popup, widthPx } =
     constant.usageHistory.chart
-  const points = usageHistoryChartUtil.resolvePlotPoints({ samples, windowEndAt, windowStartAt })
+  const plot = usageHistoryChartUtil.resolvePlot({ samples, windowEndAt, windowStartAt })
+  const points = plot.points
   const gridLinePercents = usageHistoryChartUtil.resolveGridLinePercents()
   const gridLineXs = usageHistoryChartUtil.resolveGridLineXs()
   const gridLineYs = usageHistoryChartUtil.resolveGridLineYs()
-  const popupPosition = usageHistoryChartUtil.resolvePopupPosition({ points, tappedSampleIndex })
+  const timeMarks = usageHistoryChartUtil.resolveTimeMarks({ windowEndAt, windowStartAt })
+  const timeMarkSpacingPx = usageHistoryChartUtil.resolveTimeMarkSpacingPx({ windowEndAt, windowStartAt })
   const tappedSample = samples[tappedSampleIndex ?? -1]
+  const tappedTimeMark = timeMarks[tappedTimeMarkIndex ?? -1]
+  // The lines of the popups, empty while no popup shows.
+  const percentText = tappedSample === undefined ? '' : `${String(tappedSample.usedPercent)}%`
+  const sampleTimeText =
+    tappedSample === undefined ? '' : usageHistoryChartUtil.resolvePopupTimeText({ sample: tappedSample, samples })
+  const timeMarkText = tappedTimeMark?.popupText ?? ''
+  const popupWidthPx = usageHistoryChartUtil.resolvePopupWidthPx({ texts: [percentText, sampleTimeText] })
+  const popupPosition = usageHistoryChartUtil.resolvePopupPosition({ points, popupWidthPx, tappedSampleIndex })
+  const timeMarkPopupWidthPx = usageHistoryChartUtil.resolvePopupWidthPx({ texts: [timeMarkText] })
+  const timeMarkPopupPosition = usageHistoryChartUtil.resolveTimeMarkPopupPosition({
+    popupWidthPx: timeMarkPopupWidthPx,
+    tappedTimeMarkIndex,
+    timeMarks,
+  })
+
+  // A tap on the plot picks a sample, a tap under it on the time axis picks a mark; never both at once.
+  const handleSamplePress = (index: number): void => {
+    setTappedTimeMarkIndex(undefined)
+    setTappedSampleIndex(index)
+  }
+
+  const handleTimeMarkPress = (index: number): void => {
+    setTappedSampleIndex(undefined)
+    setTappedTimeMarkIndex(index)
+  }
+
+  const clearTap = (): void => {
+    setTappedSampleIndex(undefined)
+    setTappedTimeMarkIndex(undefined)
+  }
 
   return (
     <View>
@@ -47,33 +79,65 @@ export const HistoryChart = (props: {
             </G>
           )
         })}
-        <Polyline
-          fill="none"
-          points={usageHistoryChartUtil.resolvePointsAttribute({ points })}
-          stroke={theme.accent}
-          strokeWidth={2}
-        />
+        {timeMarks.map((timeMark, index) => {
+          // A tapped mark and its number stand out in the primary ink, like a hovered mark on the desktop.
+          const markColor = index === tappedTimeMarkIndex ? theme.text : theme.muted
+
+          return (
+            <G key={index}>
+              <Line stroke={markColor} x1={timeMark.x} x2={timeMark.x} y1={timeMark.y1} y2={timeMark.y2} />
+              {timeMark.isLabelled && (
+                <Text
+                  alignmentBaseline="middle"
+                  fill={markColor}
+                  fontSize={10}
+                  textAnchor="middle"
+                  x={timeMark.x}
+                  y={timeMark.labelY}
+                >
+                  {timeMark.label}
+                </Text>
+              )}
+            </G>
+          )
+        })}
+        {plot.lines.map((line, index) => {
+          return (
+            <Polyline
+              fill="none"
+              key={index}
+              points={usageHistoryChartUtil.resolvePointsAttribute({ points: line.points })}
+              stroke={usageHistoryChartUtil.resolveLineStrokeColor({ theme, tone: line.tone })}
+              strokeDasharray={line.isImaginary ? [2, 3] : undefined}
+              strokeOpacity={line.isImaginary ? 0.6 : 1}
+              strokeWidth={2}
+            />
+          )
+        })}
         {points.map((point, index) => {
           const isTapped = index === tappedSampleIndex
 
           return (
-            <G key={index}>
-              <Circle
-                cx={point.x}
-                cy={point.y}
-                fill={theme.accent}
-                r={isTapped ? hoveredPointRadiusPx : pointRadiusPx}
-              />
-              <Circle
-                cx={point.x}
-                cy={point.y}
-                fill="transparent"
-                onPress={() => {
-                  setTappedSampleIndex(index)
-                }}
-                r={hoverHitRadiusPx}
-              />
-            </G>
+            <Circle
+              cx={point.x}
+              cy={point.y}
+              fill={isTapped ? theme.text : theme.accent}
+              key={index}
+              r={isTapped ? hoveredPointRadiusPx : pointRadiusPx}
+            />
+          )
+        })}
+        {plot.imaginaryPoints.map((point, index) => {
+          return (
+            <Circle
+              cx={point.x}
+              cy={point.y}
+              fill={theme.background}
+              key={index}
+              r={pointRadiusPx}
+              stroke={theme.accent}
+              strokeWidth={1}
+            />
           )
         })}
         {popupPosition !== undefined && tappedSample !== undefined && (
@@ -83,7 +147,7 @@ export const HistoryChart = (props: {
               height={popup.heightPx}
               rx={popup.cornerRadiusPx}
               stroke={theme.hairline}
-              width={popup.widthPx}
+              width={popupWidthPx}
             />
             <Text
               alignmentBaseline="middle"
@@ -93,13 +157,64 @@ export const HistoryChart = (props: {
               x={popup.paddingPx}
               y={popup.percentLineYPx}
             >
-              {`${String(tappedSample.usedPercent)}%`}
+              {percentText}
             </Text>
             <Text alignmentBaseline="middle" fill={theme.muted} fontSize={10} x={popup.paddingPx} y={popup.timeLineYPx}>
-              {timeOfDayUtil.formatHourMinute({ atMs: tappedSample.fetchedAt })}
+              {sampleTimeText}
             </Text>
           </G>
         )}
+        {timeMarkPopupPosition !== undefined && tappedTimeMark !== undefined && (
+          <G x={timeMarkPopupPosition.x} y={timeMarkPopupPosition.y}>
+            <Rect
+              fill={theme.card}
+              height={popup.timeMarkHeightPx}
+              rx={popup.cornerRadiusPx}
+              stroke={theme.hairline}
+              width={timeMarkPopupWidthPx}
+            />
+            <Text
+              alignmentBaseline="middle"
+              fill={theme.muted}
+              fontSize={10}
+              x={popup.paddingPx}
+              y={popup.timeMarkLineYPx}
+            >
+              {timeMarkText}
+            </Text>
+          </G>
+        )}
+        {/* The tap targets are drawn last: react-native-svg hit-tests its shapes in z-order, the last one wins. */}
+        <Rect fill="transparent" height={heightPx} onPress={clearTap} width={widthPx} x={0} y={0} />
+        {points.map((point, index) => {
+          return (
+            <Circle
+              cx={point.x}
+              cy={point.y}
+              fill="transparent"
+              key={index}
+              onPress={() => {
+                handleSamplePress(index)
+              }}
+              r={hoverHitRadiusPx}
+            />
+          )
+        })}
+        {timeMarks.map((timeMark, index) => {
+          return (
+            <Rect
+              fill="transparent"
+              height={heightPx - timeMark.y1}
+              key={index}
+              onPress={() => {
+                handleTimeMarkPress(index)
+              }}
+              width={timeMarkSpacingPx}
+              x={timeMark.x - timeMarkSpacingPx / 2}
+              y={timeMark.y1}
+            />
+          )
+        })}
       </Svg>
     </View>
   )

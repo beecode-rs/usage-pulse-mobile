@@ -7,8 +7,10 @@ import { type UsageHistoryTargetModel } from '@/business/model/usage-history-mod
 import { type ThemePalette } from '@/business/model/theme-model'
 import { usageWindowKindService } from '@/business/service/usage-window-kind-service'
 import { HistoryChart } from '@/ui-component/history/chart'
-import { timeOfDayUtil } from '@/util/time-of-day-util'
+import { TimeOfDayUtil } from '@/util/time-of-day-util'
 import { usageHistoryViewUtil } from '@/util/usage-history-view-util'
+
+const timeOfDayUtil = new TimeOfDayUtil()
 
 export const HistoryScreen = (props: { onBackPress: () => void; target: UsageHistoryTargetModel }): ReactElement => {
   const { onBackPress, target } = props
@@ -49,9 +51,7 @@ export const HistoryScreen = (props: { onBackPress: () => void; target: UsageHis
   }
 
   const renderChartBody = (): ReactElement => {
-    const frameText = `${timeOfDayUtil.formatDateTime({ atMs: body.frameStartAt })} to ${timeOfDayUtil.formatDateTime({
-      atMs: body.frameEndAt,
-    })}`
+    const frameText = timeOfDayUtil.formatDateRange({ endAtMs: body.frameEndAt, startAtMs: body.frameStartAt })
 
     return (
       <View style={styles.body}>

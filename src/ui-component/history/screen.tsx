@@ -1,5 +1,6 @@
 import { type ReactElement, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useTheme } from '@/business/hook/use-theme'
 import { useUsageHistory } from '@/business/hook/use-usage-history'
@@ -15,6 +16,7 @@ const timeOfDayUtil = new TimeOfDayUtil()
 export const HistoryScreen = (props: { onBackPress: () => void; target: UsageHistoryTargetModel }): ReactElement => {
   const { onBackPress, target } = props
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
   const styles = createStyles({ theme })
   const [groupIndex, setGroupIndex] = useState(0)
   const { detail, errorMessage, isLoading } = useUsageHistory({ groupIndex, target })
@@ -98,7 +100,7 @@ export const HistoryScreen = (props: { onBackPress: () => void; target: UsageHis
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: insets.bottom + 16, paddingTop: insets.top + 16 }]}>
       {renderHeader()}
       {renderBody()}
     </View>
@@ -117,6 +119,7 @@ const createStyles = (params: { theme: ThemePalette }) => {
       fontWeight: '600',
     },
     body: {
+      flex: 1,
       gap: 12,
     },
     errorMessage: {
@@ -160,8 +163,9 @@ const createStyles = (params: { theme: ThemePalette }) => {
       fontSize: 13,
     },
     screen: {
+      flex: 1,
       gap: 16,
-      padding: 16,
+      paddingHorizontal: 16,
     },
     stats: {
       color: theme.text,

@@ -118,6 +118,22 @@ export const usageHistoryChartUtilContractHarness = {
     return usageHistoryChartUtil.resolvePointsAttribute({ points })
   },
 
+  resolveRotatedFrame: (params: { areaHeightPx: number; areaWidthPx: number }) => {
+    return usageHistoryChartUtil.resolveRotatedFrame(params)
+  },
+
+  resolveTallPlotLineSummaries: (params: PlotParams & { heightPx: number }): string[] => {
+    const { heightPx, ...plotParams } = params
+
+    return new UsageHistoryChartUtil({ heightPx }).resolvePlot(plotParams).lines.map((line) => {
+      return [
+        line.isImaginary ? 'imaginary' : 'real',
+        line.tone,
+        ...line.points.map((point) => summarizePoint(point)),
+      ].join(' ')
+    })
+  },
+
   resolvePointsAttribute: (params: { points: PlotPoint[] }): string => {
     return usageHistoryChartUtil.resolvePointsAttribute(params)
   },

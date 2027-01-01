@@ -111,6 +111,40 @@ methods:
   # The angle of the line from one point to another, in degrees, as it is
   # drawn on the viewBox: the y axis grows downwards, so a rising line has a
   # positive angle.
+  # The chart turned into an area: the fixed width of the viewBox (360) runs down
+  # the area, and the height of the viewBox follows the proportions of the area.
+  resolveRotatedFrame:
+    terms:
+      # An area twice as high as wide.
+      - params:
+          - areaHeightPx: 720
+            areaWidthPx: 360
+        result:
+          plotHeightPx: 180
+          transform: translate(180 0) rotate(90)
+          viewBox: 0 0 180 360
+      # An area not measured yet keeps the default height.
+      - params:
+          - areaHeightPx: 0
+            areaWidthPx: 0
+        result:
+          plotHeightPx: 136
+          transform: translate(136 0) rotate(90)
+          viewBox: 0 0 136 360
+  # A higher plot moves the points down but keeps the tone of the default
+  # proportions: the end line of a sample at half the frame and nothing
+  # used rises at 35 degrees there (neutral), although it is drawn
+  # steeper than 60 degrees on a plot of height 360.
+  resolveTallPlotLineSummaries:
+    terms:
+      - params:
+          - heightPx: 360
+            samples: [{ fetchedAt: 1800000, usedPercent: 0 }]
+            windowEndAt: 3600000
+            windowStartAt: 0
+        result:
+          - imaginary neutral 38,340 197,340
+          - imaginary neutral 197,340 356,4
   resolveLineAngleDegrees:
     terms:
       # A flat line.

@@ -11,6 +11,8 @@ type PlotLine = { isImaginary: boolean; points: PlotPoint[]; tone: UsageHistoryC
 
 type PlotPoint = { x: number; y: number }
 
+type RotatedFrame = { plotHeightPx: number; transform: string; viewBox: string }
+
 type Plot = { imaginaryPoints: PlotPoint[]; lines: PlotLine[]; points: PlotPoint[] }
 
 // A tick of the time axis. at is the start of the hour or the day it sits on, label the bare number drawn
@@ -30,6 +32,14 @@ type PlotTimeMark = {
 const timeOfDayUtil = new TimeOfDayUtil()
 
 export class UsageHistoryChartUtil {
+  protected readonly _heightPx: number
+
+  // The height of the viewBox, the side of the percent axis. The width, the side of the time axis, is fixed.
+  constructor(params: { heightPx?: number } = {}) {
+    const { heightPx = constant.usageHistory.chart.heightPx } = params
+    this._heightPx = heightPx
+  }
+
   resolveGridLinePercents(): number[] {
     const { maxUsedPercent } = constant.usageHistory.chart
 
@@ -133,7 +143,7 @@ export class UsageHistoryChartUtil {
         isImaginary: true,
         points: [lastPoint, imaginaryEndPoint],
         tone: this.resolveLineTone({
-          angleDegrees: this.resolveLineAngleDegrees({ from: lastPoint, to: imaginaryEndPoint }),
+          angleDegrees: this._resolveToneAngleDegrees({ from: lastPoint, to: imaginaryEndPoint }),
         }),
       })
     }
@@ -211,6 +221,20 @@ export class UsageHistoryChartUtil {
     }
 
     return Math.max(fallbackWidthPx, paddingPx * 2 + Math.max(...texts.map((text) => text.length * charWidthPx)))
+  }
+
+  // The chart turned by 90 degrees clockwise into an area: the time axis runs down the whole height of the area and
+  // the percent axis takes its whole width, so the plot gets as high as the proportions of the area ask for.
+  resolveRotatedFrame(params: { areaHeightPx: number; areaWidthPx: number }): RotatedFrame {
+    const { areaHeightPx, areaWidthPx } = params
+    const { heightPx, widthPx } = constant.usageHistory.chart
+    const plotHeightPx = areaHeightPx > 0 ? (areaWidthPx * widthPx) / areaHeightPx : heightPx
+
+    return {
+      plotHeightPx,
+      transform: `translate(${String(plotHeightPx)} 0) rotate(90)`,
+      viewBox: `0 0 ${String(plotHeightPx)} ${String(widthPx)}`,
+    }
   }
 
   // How many marks apart two labels stand: every n-th mark is labelled, n the smallest count that keeps two labels
@@ -352,16 +376,22 @@ export class UsageHistoryChartUtil {
   }
 
   protected _resolvePlotBox(): PlotBox {
-    const { gridLabelGutterPx, heightPx, paddingPx, timeMarkLabelHeightPx, timeMarkLengthPx, widthPx } =
-      constant.usageHistory.chart
+    const { gridLabelGutterPx, paddingPx, widthPx } = constant.usageHistory.chart
 
     return {
-      // Under the plot box sit the ticks of the time axis and the band of their labels, then the padding.
-      bottomPx: heightPx - paddingPx - timeMarkLengthPx - timeMarkLabelHeightPx,
+      bottomPx: this._resolvePlotBottomPx({ heightPx: this._heightPx }),
       leftPx: paddingPx + gridLabelGutterPx,
       rightPx: widthPx - paddingPx,
       topPx: paddingPx,
     }
+  }
+
+  // Under the plot box sit the ticks of the time axis and the band of their labels, then the padding.
+  protected _resolvePlotBottomPx(params: { heightPx: number }): number {
+    const { heightPx } = params
+    const { paddingPx, timeMarkLabelHeightPx, timeMarkLengthPx } = constant.usageHistory.chart
+
+    return heightPx - paddingPx - timeMarkLengthPx - timeMarkLabelHeightPx
   }
 
   protected _resolvePopupPosition(params: {
@@ -371,7 +401,8 @@ export class UsageHistoryChartUtil {
     popupWidthPx: number
   }): PlotPoint {
     const { anchorX, anchorY, popupHeightPx, popupWidthPx } = params
-    const { heightPx, widthPx } = constant.usageHistory.chart
+    const { widthPx } = constant.usageHistory.chart
+    const heightPx = this._heightPx
 
     return {
       x: this._resolveClamped({ max: widthPx - popupWidthPx, min: 0, value: anchorX - popupWidthPx / 2 }),
@@ -411,6 +442,21 @@ export class UsageHistoryChartUtil {
     }
 
     return box.leftPx + ((at - windowStartAt) / frameMs) * (box.rightPx - box.leftPx)
+  }
+
+  // The tone of a line follows its angle in the proportions of the desktop chart, so a plot of another height
+  // keeps the same colors.
+  protected _resolveToneAngleDegrees(params: { from: PlotPoint; to: PlotPoint }): number {
+    const { from, to } = params
+    const { heightPx, paddingPx } = constant.usageHistory.chart
+    const scaleY =
+      (this._resolvePlotBottomPx({ heightPx }) - paddingPx) /
+      (this._resolvePlotBottomPx({ heightPx: this._heightPx }) - paddingPx)
+
+    return this.resolveLineAngleDegrees({
+      from: { x: from.x, y: from.y * scaleY },
+      to: { x: to.x, y: to.y * scaleY },
+    })
   }
 
   protected _resolveUsedPercentY(params: { box: PlotBox; usedPercent: number }): number {
